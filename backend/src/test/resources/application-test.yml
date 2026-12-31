@@ -22,7 +22,7 @@ app:
     public-media-cdn-base-url: http://localhost:8080/media
     local-root-dir: target/test-storage
   cors:
-    allowed-origins: http://localhost:4200,http://localhost:4201
+    allowed-origins: http://localhost:4200
   bootstrap-admin:
     phone: ""
     email: ""

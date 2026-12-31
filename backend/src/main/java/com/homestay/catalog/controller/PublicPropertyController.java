@@ -2,6 +2,7 @@ package com.homestay.catalog.controller;
 
 import com.homestay.catalog.dto.PublicPropertyDetailResponse;
 import com.homestay.catalog.dto.PublicPropertyResponse;
+import com.homestay.catalog.service.PropertySearchService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.springframework.data.domain.Page;
@@ -14,7 +15,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import com.homestay.catalog.service.PropertySearchService;
 
 @RestController
 @RequestMapping("/api/v1/properties")
@@ -38,13 +38,15 @@ public class PublicPropertyController {
 			@RequestParam(required = false) Boolean petFriendly,
 			@RequestParam(required = false) Boolean lawn,
 			@RequestParam(required = false) Boolean wifi,
+			@RequestParam(required = false) String tag,
+			@RequestParam(required = false) String sort,
 			@RequestParam(required = false) Integer bedrooms,
 			@RequestParam(required = false) BigDecimal minPrice,
 			@RequestParam(required = false) BigDecimal maxPrice,
 			@PageableDefault(size = 20) Pageable pageable) {
 		return ResponseEntity.ok(searchService.search(
 				city, checkIn, checkOut, adults, children, pets, pool, petFriendly, lawn, wifi,
-				bedrooms, minPrice, maxPrice, pageable));
+				tag, sort, bedrooms, minPrice, maxPrice, pageable));
 	}
 
 	@GetMapping("/{slug}")

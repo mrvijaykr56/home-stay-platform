@@ -1,18 +1,27 @@
 package com.homestay.booking.controller;
 
+import com.homestay.booking.dto.BookingDetailResponse;
 import com.homestay.booking.dto.BookingHoldRequest;
 import com.homestay.booking.dto.BookingHoldResponse;
 import com.homestay.booking.dto.BookingStatusResponse;
+import com.homestay.booking.entity.BookingEntity;
+import com.homestay.booking.repository.BookingRepository;
+import com.homestay.booking.service.BookingHoldService;
+import com.homestay.catalog.entity.PropertyEntity;
+import com.homestay.catalog.entity.UnitEntity;
+import com.homestay.catalog.repository.PropertyRepository;
+import com.homestay.catalog.repository.UnitRepository;
 import com.homestay.common.auth.UserRole;
 import com.homestay.common.exception.ForbiddenException;
 import com.homestay.common.exception.ResourceNotFoundException;
 import com.homestay.common.security.AuthenticatedUser;
-import com.homestay.finance.service.FinanceLedgerService;
 import com.homestay.finance.entity.InvoiceEntity;
-import com.homestay.finance.repository.InvoiceRepository;
 import com.homestay.finance.enums.InvoiceType;
+import com.homestay.finance.repository.InvoiceRepository;
+import com.homestay.finance.service.FinanceLedgerService;
 import jakarta.validation.Valid;
 import java.util.Locale;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -26,9 +35,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import com.homestay.booking.entity.BookingEntity;
-import com.homestay.booking.repository.BookingRepository;
-import com.homestay.booking.service.BookingHoldService;
 
 @RestController
 @RequestMapping("/api/v1/bookings")
@@ -38,16 +44,31 @@ public class BookingController {
 	private final BookingRepository bookingRepository;
 	private final InvoiceRepository invoiceRepository;
 	private final FinanceLedgerService financeLedgerService;
+	private final PropertyRepository propertyRepository;
+	private final UnitRepository unitRepository;
 
 	public BookingController(
 			BookingHoldService holdService,
 			BookingRepository bookingRepository,
 			InvoiceRepository invoiceRepository,
 			FinanceLedgerService financeLedgerService) {
+		this(holdService, bookingRepository, invoiceRepository, financeLedgerService, null, null);
+	}
+
+	@Autowired
+	public BookingController(
+			BookingHoldService holdService,
+			BookingRepository bookingRepository,
+			InvoiceRepository invoiceRepository,
+			FinanceLedgerService financeLedgerService,
+			PropertyRepository propertyRepository,
+			UnitRepository unitRepository) {
 		this.holdService = holdService;
 		this.bookingRepository = bookingRepository;
 		this.invoiceRepository = invoiceRepository;
 		this.financeLedgerService = financeLedgerService;
+		this.propertyRepository = propertyRepository;
+		this.unitRepository = unitRepository;
 	}
 
 	@PostMapping("/hold")
@@ -62,16 +83,59 @@ public class BookingController {
 		return ResponseEntity.status(status).body(result.response());
 	}
 
+	@GetMapping("/{code}")
+	@PreAuthorize("hasAnyRole('GUEST', 'ADMIN')")
+	public ResponseEntity<BookingDetailResponse> getDetail(
+			@PathVariable String code,
+			@AuthenticationPrincipal AuthenticatedUser actor) {
+		BookingEntity booking = findAndAuthorize(code, actor);
+		String invoiceNumber = findGuestInvoiceNumber(booking);
+		PropertyEntity property = propertyRepository != null
+				? propertyRepository.findById(booking.getPropertyId()).orElse(null)
+				: null;
+		UnitEntity unit = unitRepository != null
+				? unitRepository.findById(booking.getUnitId()).orElse(null)
+				: null;
+		return ResponseEntity.ok(new BookingDetailResponse(
+				booking.getBookingCode(),
+				booking.getStatus(),
+				booking.getSource(),
+				booking.getPropertyId(),
+				property != null ? property.getName() : null,
+				property != null ? property.getSlug() : null,
+				property != null ? property.getCity() : null,
+				property != null ? property.getAddress() : null,
+				property != null ? property.getLatitude() : null,
+				property != null ? property.getLongitude() : null,
+				booking.getUnitId(),
+				unit != null ? unit.getName() : null,
+				booking.getCheckIn(),
+				booking.getCheckOut(),
+				booking.getAdults(),
+				booking.getChildren(),
+				booking.getPets(),
+				booking.getBaseTariff(),
+				booking.getExtraGuestTotal(),
+				booking.getMealTotal(),
+				booking.getDiscountAmount(),
+				booking.getCgstAmount(),
+				booking.getSgstAmount(),
+				booking.getIgstAmount(),
+				booking.getGstAmount(),
+				booking.getSecurityDeposit(),
+				booking.getTotalPayable(),
+				booking.getRazorpayOrderId(),
+				booking.getExpiresAt(),
+				invoiceNumber));
+	}
+
 	@GetMapping("/{code}/status")
 	@PreAuthorize("hasAnyRole('GUEST', 'ADMIN')")
 	public ResponseEntity<BookingStatusResponse> getStatus(
 			@PathVariable String code,
 			@AuthenticationPrincipal AuthenticatedUser actor) {
 		BookingEntity booking = findAndAuthorize(code, actor);
-		String invoiceNumber = invoiceRepository
-				.findFirstByBookingIdAndInvoiceTypeOrderByIssuedAtAsc(booking.getId(), InvoiceType.GUEST_ACCOMMODATION)
-				.map(InvoiceEntity::getInvoiceNumber)
-				.orElse(null);
+		String invoiceNumber = findGuestInvoiceNumber(booking);
 		return ResponseEntity.ok(new BookingStatusResponse(
 				booking.getBookingCode(),
 				booking.getStatus(),
@@ -89,7 +153,7 @@ public class BookingController {
 				invoiceNumber));
 	}
 
-	@GetMapping("/{code}/invoice")
+	@GetMapping({"/{code}/invoice", "/{code}/invoice/pdf"})
 	@PreAuthorize("hasAnyRole('GUEST', 'ADMIN')")
 	public ResponseEntity<byte[]> downloadInvoice(
 			@PathVariable String code,
@@ -101,6 +165,13 @@ public class BookingController {
 				.header(HttpHeaders.CONTENT_DISPOSITION,
 						"attachment; filename=\"" + booking.getBookingCode() + "-invoice.pdf\"")
 				.body(pdf);
+	}
+
+	private String findGuestInvoiceNumber(BookingEntity booking) {
+		return invoiceRepository
+				.findFirstByBookingIdAndInvoiceTypeOrderByIssuedAtAsc(booking.getId(), InvoiceType.GUEST_ACCOMMODATION)
+				.map(InvoiceEntity::getInvoiceNumber)
+				.orElse(null);
 	}
 
 	private BookingEntity findAndAuthorize(String code, AuthenticatedUser actor) {

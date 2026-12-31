@@ -22,6 +22,7 @@ public record PublicPropertyResponse(
 		List<String> amenities,
 		Map<String, Object> policies,
 		String heroImageUrl,
+		List<String> previewMediaUrls,
 		int bedroomCount,
 		int maxGuests,
 		BigDecimal startingNightlyPrice,
@@ -32,6 +33,28 @@ public record PublicPropertyResponse(
 	public static PublicPropertyResponse from(
 			PropertyEntity e,
 			String heroImageUrl,
+			int bedroomCount,
+			int maxGuests,
+			BigDecimal startingNightlyPrice,
+			BigDecimal stayTotal,
+			Integer nights,
+			int availableUnitCount) {
+		return from(
+				e,
+				heroImageUrl,
+				heroImageUrl != null ? List.of(heroImageUrl) : List.of(),
+				bedroomCount,
+				maxGuests,
+				startingNightlyPrice,
+				stayTotal,
+				nights,
+				availableUnitCount);
+	}
+
+	public static PublicPropertyResponse from(
+			PropertyEntity e,
+			String heroImageUrl,
+			List<String> previewMediaUrls,
 			int bedroomCount,
 			int maxGuests,
 			BigDecimal startingNightlyPrice,
@@ -51,6 +74,7 @@ public record PublicPropertyResponse(
 				e.getAmenities(),
 				e.getPolicies(),
 				heroImageUrl,
+				previewMediaUrls != null ? previewMediaUrls : List.of(),
 				bedroomCount,
 				maxGuests,
 				startingNightlyPrice,

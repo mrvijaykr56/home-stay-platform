@@ -9,5 +9,7 @@ public interface GuestKycRepository extends JpaRepository<GuestKycEntity, UUID> 
 
 	List<GuestKycEntity> findByBookingId(UUID bookingId);
 
+	List<GuestKycEntity> findByBookingIdOrderByCreatedAtDesc(UUID bookingId);
+
 	List<GuestKycEntity> findByBookingIdIn(List<UUID> bookingIds);
 }

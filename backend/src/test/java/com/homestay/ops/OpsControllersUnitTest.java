@@ -85,6 +85,8 @@ class OpsControllersUnitTest {
 		when(kycSvc.uploadKyc("HS-1", "Guest", GuestIdType.PASSPORT, true, file, ADMIN)).thenReturn(kyc);
 		assertThat(kycCtrl.uploadKyc("HS-1", "Guest", GuestIdType.PASSPORT, true, file, ADMIN)
 				.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+		when(kycSvc.listKyc("HS-1", ADMIN)).thenReturn(List.of(kyc));
+		assertThat(kycCtrl.listKyc("HS-1", ADMIN).getBody()).hasSize(1);
 
 		// AdminCaretakerController
 		AdminCaretakerController ctCtrl = new AdminCaretakerController(opsSvc);

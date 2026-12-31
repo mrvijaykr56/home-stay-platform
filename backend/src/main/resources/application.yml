@@ -68,7 +68,7 @@ app:
     private-kyc-bucket: ${R2_PRIVATE_KYC_BUCKET:homestay-private-kyc}
     local-root-dir: ${LOCAL_STORAGE_DIR:.local-storage}
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200,http://localhost:4201,http://localhost:4202,http://localhost:4203}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:${APP_FRONTEND_ORIGIN:http://localhost:4200}}
   bootstrap-admin:
     phone: ${BOOTSTRAP_ADMIN_PHONE:}
     email: ${BOOTSTRAP_ADMIN_EMAIL:}

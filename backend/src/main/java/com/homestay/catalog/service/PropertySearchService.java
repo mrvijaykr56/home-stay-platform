@@ -17,6 +17,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -102,6 +103,28 @@ public class PropertySearchService {
 			BigDecimal minPrice,
 			BigDecimal maxPrice,
 			Pageable pageable) {
+		return search(city, checkIn, checkOut, adults, children, pets, pool, petFriendly, lawn, wifi,
+				null, null, bedrooms, minPrice, maxPrice, pageable);
+	}
+
+	@Transactional(readOnly = true)
+	public Page<PublicPropertyResponse> search(
+			String city,
+			LocalDate checkIn,
+			LocalDate checkOut,
+			int adults,
+			int children,
+			int pets,
+			Boolean pool,
+			Boolean petFriendly,
+			Boolean lawn,
+			Boolean wifi,
+			String tag,
+			String sort,
+			Integer bedrooms,
+			BigDecimal minPrice,
+			BigDecimal maxPrice,
+			Pageable pageable) {
 		validateSearchInputs(checkIn, checkOut, adults, children, pets, bedrooms, minPrice, maxPrice);
 		int totalGuests = adults + children;
 		boolean hasDates = checkIn != null && checkOut != null;
@@ -167,6 +190,9 @@ public class PropertySearchService {
 			if (matchingUnits.isEmpty()) {
 				continue;
 			}
+			if (!matchesTag(property, allUnits, matchingUnits, maxGuests, tag)) {
+				continue;
+			}
 
 			BigDecimal startingNightly = matchingUnits.stream()
 					.map(UnitEntity::getWeekdayPrice)
@@ -193,10 +219,12 @@ public class PropertySearchService {
 
 			List<PropertyMediaEntity> media = mediaByProperty.getOrDefault(property.getId(), List.of());
 			String heroUrl = media.isEmpty() ? null : media.get(0).getCdnUrl();
+			List<String> previewUrls = media.stream().limit(5).map(PropertyMediaEntity::getCdnUrl).toList();
 
 			matched.add(PublicPropertyResponse.from(
 					property,
 					heroUrl,
+					previewUrls,
 					bedroomCount,
 					maxGuests,
 					startingNightly,
@@ -204,6 +232,8 @@ public class PropertySearchService {
 					nights,
 					matchingUnits.size()));
 		}
+
+		sortResponses(matched, sort);
 
 		if (pageable == null || pageable.isUnpaged()) {
 			return new PageImpl<>(matched);
@@ -252,6 +282,7 @@ public class PropertySearchService {
 		}
 
 		String heroUrl = media.isEmpty() ? null : media.get(0).cdnUrl();
+		List<String> previewUrls = media.stream().limit(5).map(PublicPropertyMediaResponse::cdnUrl).toList();
 		int bedrooms = (int) unitEntities.stream().filter(u -> u.getUnitType() == UnitType.ROOM).count();
 		int maxGuests = unitEntities.stream().mapToInt(UnitEntity::getMaxGuests).max().orElse(0);
 		BigDecimal startingNightly = unitEntities.stream()
@@ -261,7 +292,7 @@ public class PropertySearchService {
 		int availableCount = availableUnitIds != null ? availableUnitIds.size() : units.size();
 
 		PublicPropertyResponse summary = PublicPropertyResponse.from(
-				property, heroUrl, bedrooms, maxGuests, startingNightly, null, null, availableCount);
+				property, heroUrl, previewUrls, bedrooms, maxGuests, startingNightly, null, null, availableCount);
 		return new PublicPropertyDetailResponse(summary, units, media, mealPlans, availableUnitIds);
 	}
 
@@ -349,5 +380,67 @@ public class PropertySearchService {
 			}
 		}
 		return false;
+	}
+
+	private static boolean matchesTag(
+			PropertyEntity property,
+			List<UnitEntity> allUnits,
+			List<UnitEntity> matchingUnits,
+			int maxGuests,
+			String rawTag) {
+		if (rawTag == null || rawTag.isBlank() || "all".equalsIgnoreCase(rawTag.trim())) {
+			return true;
+		}
+		String tag = rawTag.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+		return switch (tag) {
+			case "snow", "snowviews" -> hasAmenityToken(property, "snow", "nandadevi", "peak", "winter");
+			case "fireplace", "privatefireplace" -> hasAmenityToken(property, "fireplace", "hearth", "stove", "bonfire")
+					|| policyContains(property, "heatingType", "fireplace", "hearth", "stove");
+			case "forest", "deodarforest" -> hasAmenityToken(property, "deodar", "cedar", "pine", "forest", "orchard");
+			case "chef", "chefoncall" -> hasAmenityToken(property, "chef", "kitchen", "dining", "barbeque");
+			case "pet", "petfriendly", "pets" -> hasAmenityToken(property, "petfriendly", "petsallowed");
+			case "riverside" -> hasAmenityToken(property, "river", "ganga", "lake");
+			case "corbett", "corbettwilds" -> hasAmenityToken(property, "safari", "corbett", "machan", "gypsy");
+			case "groups", "groupgetaways" -> maxGuests >= 6;
+			case "entirevilla" -> matchingUnits.stream().anyMatch(u -> u.getUnitType() == UnitType.ENTIRE_VILLA);
+			case "pool", "privatepool" -> hasAmenityToken(property, "pool");
+			case "lawn" -> hasAmenityToken(property, "lawn", "orchard", "garden");
+			case "wifi" -> hasAmenityToken(property, "wifi");
+			default -> hasAmenityToken(property, tag);
+		};
+	}
+
+	private static boolean policyContains(PropertyEntity property, String key, String... tokens) {
+		if (property.getPolicies() == null) {
+			return false;
+		}
+		Object val = property.getPolicies().get(key);
+		if (val == null) {
+			return false;
+		}
+		String lower = String.valueOf(val).toLowerCase(Locale.ROOT);
+		for (String token : tokens) {
+			if (lower.contains(token)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static void sortResponses(List<PublicPropertyResponse> list, String sort) {
+		if (sort == null || sort.isBlank() || "recommended".equalsIgnoreCase(sort.trim())) {
+			return;
+		}
+		switch (sort.trim()) {
+			case "priceAsc" -> list.sort(Comparator.comparing(
+					p -> p.stayTotal() != null ? p.stayTotal() : p.startingNightlyPrice(),
+					Comparator.nullsLast(BigDecimal::compareTo)));
+			case "priceDesc" -> list.sort(Comparator.comparing(
+					(PublicPropertyResponse p) -> p.stayTotal() != null ? p.stayTotal() : p.startingNightlyPrice(),
+					Comparator.nullsLast(BigDecimal::compareTo)).reversed());
+			case "capacity" -> list.sort(Comparator.comparingInt(PublicPropertyResponse::maxGuests).reversed());
+			default -> {
+			}
+		}
 	}
 }

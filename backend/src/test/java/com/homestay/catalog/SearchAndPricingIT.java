@@ -365,6 +365,14 @@ class SearchAndPricingIT {
 		finally {
 			stats.setStatisticsEnabled(prevStats);
 		}
+
+		// 8. Verify tag filter, sort parameter, and previewMediaUrls projection
+		mockMvc.perform(get("/api/v1/properties")
+						.param("city", "Lonavala")
+						.param("tag", "entireVilla")
+						.param("sort", "priceAsc"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content[?(@.slug=='emerald-mist-estate')].previewMediaUrls").exists());
 	}
 
 	private UserEntity createUser(String name, String phone, String email, UserRole role) {

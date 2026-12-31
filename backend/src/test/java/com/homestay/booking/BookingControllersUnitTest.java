@@ -13,6 +13,10 @@ import com.homestay.booking.dto.BookingHoldResponse;
 import com.homestay.booking.dto.OwnerBlockRequest;
 import com.homestay.booking.dto.OwnerCalendarResponse;
 import com.homestay.booking.dto.OwnerDashboardResponse;
+import com.homestay.catalog.entity.PropertyEntity;
+import com.homestay.catalog.entity.UnitEntity;
+import com.homestay.catalog.repository.PropertyRepository;
+import com.homestay.catalog.repository.UnitRepository;
 import com.homestay.common.auth.UserRole;
 import com.homestay.common.exception.ForbiddenException;
 import com.homestay.common.security.AuthenticatedUser;
@@ -84,8 +88,25 @@ class BookingControllersUnitTest {
 		booking.setTotalPayable(new BigDecimal("10000"));
 		booking.setSecurityDeposit(new BigDecimal("5000"));
 		when(bookingRepo.findByBookingCode("HS-1")).thenReturn(Optional.of(booking));
-		when(invoiceRepo.findFirstByBookingIdOrderByIssuedAtAsc(booking.getId())).thenReturn(Optional.empty());
+		when(invoiceRepo.findFirstByBookingIdAndInvoiceTypeOrderByIssuedAtAsc(booking.getId(), com.homestay.finance.enums.InvoiceType.GUEST_ACCOMMODATION)).thenReturn(Optional.empty());
 		assertThat(ctrl.getStatus("HS-1", GUEST).getBody().bookingCode()).isEqualTo("HS-1");
+		assertThat(ctrl.getDetail("HS-1", GUEST).getBody().bookingCode()).isEqualTo("HS-1");
+
+		PropertyRepository propRepo = mock(PropertyRepository.class);
+		UnitRepository unitRepo = mock(UnitRepository.class);
+		PropertyEntity propEntity = new PropertyEntity();
+		propEntity.setName("Villa Sol");
+		propEntity.setSlug("villa-sol");
+		propEntity.setCity("Nainital");
+		propEntity.setAddress("Ridge");
+		UnitEntity unitEntity = new UnitEntity();
+		unitEntity.setName("Pine Suite");
+		when(propRepo.findById(booking.getPropertyId())).thenReturn(Optional.of(propEntity));
+		when(unitRepo.findById(unitId)).thenReturn(Optional.of(unitEntity));
+		BookingController fullCtrl = new BookingController(holdSvc, bookingRepo, invoiceRepo, financeSvc, propRepo, unitRepo);
+		var detailBody = fullCtrl.getDetail("HS-1", GUEST).getBody();
+		assertThat(detailBody.propertyName()).isEqualTo("Villa Sol");
+		assertThat(detailBody.unitName()).isEqualTo("Pine Suite");
 
 		// Cross-guest IDOR rejected
 		AuthenticatedUser otherGuest = new AuthenticatedUser(UUID.randomUUID(), UserRole.GUEST, "+919000000000", null);

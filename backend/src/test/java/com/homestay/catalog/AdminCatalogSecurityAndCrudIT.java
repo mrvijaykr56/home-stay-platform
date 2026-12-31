@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -210,6 +211,33 @@ class AdminCatalogSecurityAndCrudIT {
 		String mediaId = mediaJson.get("id").stringValue();
 		String r2Key = mediaJson.get("r2Key").stringValue();
 		assertThat(r2Key).startsWith("properties/" + propertyId + "/");
+
+		// ISS-056 regression: uploading a second image with hero=true must flush old hero=false before INSERT
+		MockMultipartFile secondFile = new MockMultipartFile("file", "deck.png", "image/png", pngBytes);
+		MvcResult secondMediaRes = mockMvc.perform(multipart("/api/v1/admin/properties/{id}/media", propertyId)
+						.file(secondFile)
+						.param("caption", "Sunset Deck")
+						.param("displayOrder", "1")
+						.param("hero", "true")
+						.header(HttpHeaders.AUTHORIZATION, adminToken))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.hero").value(true))
+				.andReturn();
+		String secondMediaId = objectMapper.readTree(secondMediaRes.getResponse().getContentAsString()).get("id").stringValue();
+
+		// Promote original media back to hero=true via PUT metadata update
+		mockMvc.perform(put("/api/v1/admin/media/{mediaId}", mediaId)
+						.header(HttpHeaders.AUTHORIZATION, adminToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("""
+								{"caption":"Infinity Pool","displayOrder":0,"hero":true}
+								"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.hero").value(true));
+
+		mockMvc.perform(delete("/api/v1/admin/media/{mediaId}", secondMediaId)
+						.header(HttpHeaders.AUTHORIZATION, adminToken))
+				.andExpect(status().isNoContent());
 
 		// Publish property and read publicly
 		mockMvc.perform(patch("/api/v1/admin/properties/{id}/publish", propertyId)

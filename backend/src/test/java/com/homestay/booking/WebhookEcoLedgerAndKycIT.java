@@ -281,6 +281,28 @@ class WebhookEcoLedgerAndKycIT {
 				.andExpect(status().isCreated())
 				.andExpect(jsonPath("$.idType").value("AADHAAR"));
 
+		mockMvc.perform(get("/api/v1/bookings/{code}/kyc", bookingCode)
+						.header(HttpHeaders.AUTHORIZATION, otherGuestToken))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(get("/api/v1/bookings/{code}/kyc", bookingCode)
+						.header(HttpHeaders.AUTHORIZATION, guestToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(1))
+				.andExpect(jsonPath("$[0].guestName").value("Fin Guest"));
+
+		mockMvc.perform(get("/api/v1/bookings/{code}", bookingCode)
+						.header(HttpHeaders.AUTHORIZATION, otherGuestToken))
+				.andExpect(status().isForbidden());
+
+		mockMvc.perform(get("/api/v1/bookings/{code}", bookingCode)
+						.header(HttpHeaders.AUTHORIZATION, guestToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.bookingCode").value(bookingCode))
+				.andExpect(jsonPath("$.propertyCity").value("Alibaug"))
+				.andExpect(jsonPath("$.unitName").value("Room 1"))
+				.andExpect(jsonPath("$.totalPayable").value(16200.00));
+
 		// 5. Cancellation appends REFUND_ADJUSTMENT without modifying original BOOKING ledger row
 		mockMvc.perform(post("/api/v1/admin/bookings/{code}/cancel", bookingCode)
 						.header(HttpHeaders.AUTHORIZATION, adminToken))
@@ -386,6 +408,13 @@ class WebhookEcoLedgerAndKycIT {
 		List<InvoiceEntity> unregInvoices = invoiceRepository.findByBookingIdOrderByIssuedAtAsc(unregConfirmed.getId());
 		assertThat(unregInvoices).extracting(InvoiceEntity::getInvoiceType)
 				.containsExactly(InvoiceType.GUEST_ACCOMMODATION, InvoiceType.OWNER_COMMISSION_B2B);
+
+		MvcResult pdfAliasRes = mockMvc.perform(get("/api/v1/bookings/{code}/invoice/pdf", unregCode)
+						.header(HttpHeaders.AUTHORIZATION, guestToken))
+				.andExpect(status().isOk())
+				.andExpect(content().contentType(MediaType.APPLICATION_PDF))
+				.andReturn();
+		assertThat(new String(pdfAliasRes.getResponse().getContentAsByteArray(), 0, 4)).isEqualTo("%PDF");
 
 		// ISS-005 regression: stale expired-yet-unswept PENDING hold cannot steal dates from a newer active PENDING hold
 		MvcResult staleHoldRes = mockMvc.perform(post("/api/v1/bookings/hold")

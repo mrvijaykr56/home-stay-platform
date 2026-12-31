@@ -152,11 +152,17 @@ public class AdminMediaService {
 	private void clearHeroFlag(UUID propertyId) {
 		List<PropertyMediaEntity> existing = mediaRepository
 				.findByPropertyIdOrderByHeroDescDisplayOrderAscCreatedAtAsc(propertyId);
+		boolean modified = false;
 		for (PropertyMediaEntity media : existing) {
 			if (media.isHero()) {
 				media.setHero(false);
 				mediaRepository.save(media);
+				modified = true;
 			}
+		}
+		if (modified) {
+			// Flush UPDATEs before inserting/updating a new hero row so uq_property_media_hero never collides
+			mediaRepository.flush();
 		}
 	}
 

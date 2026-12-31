@@ -64,11 +64,13 @@ class CommonSecurityAndAuditTest {
 				.contains("\"status\":403");
 
 		com.homestay.common.config.CorsProperties corsProps = new com.homestay.common.config.CorsProperties();
-		corsProps.setAllowedOrigins(java.util.List.of("http://localhost:4000"));
+		corsProps.setAllowedOrigins(java.util.List.of("http://localhost:4200"));
 		SecurityConfig secCfg = new SecurityConfig(
 				mock(JwtAuthenticationFilter.class), handler, corsProps);
 		var corsConfig = secCfg.corsConfigurationSource().getCorsConfiguration(req);
 		assertThat(corsConfig).isNotNull();
+		assertThat(corsConfig.getAllowedOrigins()).containsExactly("http://localhost:4200");
+		assertThat(corsConfig.getAllowCredentials()).isTrue();
 		assertThat(corsConfig.getExposedHeaders())
 				.contains("Content-Disposition", "Retry-After", "X-Request-Id");
 	}

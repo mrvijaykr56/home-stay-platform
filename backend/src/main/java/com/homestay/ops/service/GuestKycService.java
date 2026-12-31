@@ -11,6 +11,7 @@ import com.homestay.common.storage.ObjectStorageAdapter;
 import com.homestay.ops.dto.GuestKycResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -36,6 +37,19 @@ public class GuestKycService {
 		this.bookingRepository = bookingRepository;
 		this.guestKycRepository = guestKycRepository;
 		this.storageAdapter = storageAdapter;
+	}
+
+	@Transactional(readOnly = true)
+	public List<GuestKycResponse> listKyc(String bookingCode, AuthenticatedUser actor) {
+		BookingEntity booking = bookingRepository.findByBookingCode(bookingCode.trim().toUpperCase(Locale.ROOT))
+				.orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
+		if (actor.role() != UserRole.ADMIN && !booking.getGuestId().equals(actor.userId())) {
+			throw new ForbiddenException("BOOKING_ACCESS_DENIED", "You cannot view KYC for another guest's booking");
+		}
+		return guestKycRepository.findByBookingIdOrderByCreatedAtDesc(booking.getId())
+				.stream()
+				.map(GuestKycResponse::from)
+				.toList();
 	}
 
 	@Transactional
