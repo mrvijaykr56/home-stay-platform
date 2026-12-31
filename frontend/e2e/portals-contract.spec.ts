@@ -1,0 +1,378 @@
+import { expect, test } from '@playwright/test';
+
+test.describe('Sprint 4 Portals: Homeowner, Caretaker PWA & Super Admin E2E', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('owner portal renders dashboard, blocks personal dates, and shows payouts', async ({ page }) => {
+    await page.route('**/api/v1/auth/login', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          accessToken: 'owner-jwt-e2e',
+          user: { id: 'o-1', fullName: 'Owner Alpha', email: 'owner@test.in', phone: null, role: 'OWNER' },
+        }),
+      });
+    });
+    await page.route('**/api/v1/owner/dashboard', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ownerName: 'Owner Alpha',
+          propertyCount: 1,
+          occupancyPct: 45.0,
+          mtdNetPayout: 24500.0,
+          ytdNetPayout: 98000.0,
+          properties: [
+            { id: 'p-1', name: 'Cliffhouse Alpha', slug: 'cliff-alpha', city: 'Lonavala', gstRegistered: true, published: true, roomCount: 2 },
+          ],
+          upcomingCheckIns: [],
+        }),
+      });
+    });
+    await page.route('**/api/v1/owner/calendar*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          propertyId: 'p-1',
+          propertyName: 'Cliffhouse Alpha',
+          month: new Date().toISOString().slice(0, 7),
+          units: [
+            { id: 'u-villa-1', propertyId: 'p-1', parentUnitId: null, name: 'Entire Cliffhouse', unitType: 'ENTIRE_VILLA', baseGuests: 4, maxGuests: 8, weekdayPrice: 12000, weekendPrice: 15000, extraGuestPrice: 1500, active: true },
+          ],
+          blocks: [],
+          bookings: [],
+        }),
+      });
+    });
+    await page.route('**/api/v1/owner/blocks', async (route) => {
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 'blk-1', unitId: 'u-r1', unitName: 'Suite A1', startDate: '2028-05-20', endDate: '2028-05-22', blockType: 'OWNER_BLOCK', reason: 'Family trip', createdAt: new Date().toISOString() },
+        ]),
+      });
+    });
+
+    await page.goto('http://127.0.0.1:4002/login');
+    await page.getByTestId('owner-login-email').fill('owner@test.in');
+    await page.getByTestId('owner-login-password').fill('Secret123!');
+    await page.getByTestId('owner-login-submit').click();
+
+    await expect(page).toHaveURL(/\/dashboard/);
+    await expect(page.getByTestId('owner-occupancy-pct')).toContainText('45');
+    await expect(page.getByTestId('owner-mtd-payout')).toContainText(/24,?500/);
+
+    await page.getByRole('link', { name: 'Calendar & Blocks' }).click();
+    await expect(page).toHaveURL(/\/calendar/);
+    await page.getByTestId('owner-block-start').fill('2028-05-20');
+    await page.getByTestId('owner-block-end').fill('2028-05-22');
+    await page.getByTestId('owner-block-reason').fill('Family trip');
+    await page.getByTestId('owner-block-submit').click();
+    await expect(page.locator('body')).toContainText('Personal stay dates blocked');
+  });
+
+  test('caretaker ops PWA loads OTP roster, signed KYC URL, offline banner, and checkout completion', async ({
+    page,
+    context,
+  }) => {
+    await page.route('**/api/v1/auth/otp/send', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ttlSeconds":300}' });
+    });
+    await page.route('**/api/v1/auth/otp/verify', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          accessToken: 'caretaker-jwt-e2e',
+          user: { id: 'c-1', fullName: 'Caretaker One', email: null, phone: '+919800000010', role: 'CARETAKER' },
+        }),
+      });
+    });
+    await page.route('**/api/v1/ops/today*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          date: '2028-05-10',
+          mealHeadcounts: { vegAdults: 2, nonVegAdults: 0, children: 1, totalMealGuests: 3 },
+          arrivals: [
+            {
+              bookingCode: 'HS-OPS1111',
+              propertyId: 'p-1',
+              propertyName: 'Cliffhouse Alpha',
+              unitId: 'u-r1',
+              unitName: 'Suite A1',
+              guestName: 'Traveler One',
+              guestPhone: '+919811111111',
+              checkIn: '2028-05-10',
+              checkOut: '2028-05-12',
+              adults: 2,
+              children: 1,
+              pets: 0,
+              mealPlanName: 'All Meals',
+              status: 'CONFIRMED',
+              kycCount: 1,
+              verifiedKycCount: 0,
+              kycRecords: [
+                { id: 'kyc-1', bookingId: 'b-1', guestName: 'Traveler One', idType: 'AADHAAR', foreignNational: false, verified: false, createdAt: new Date().toISOString() },
+              ],
+            },
+          ],
+          departures: [
+            {
+              bookingCode: 'HS-OPS1111',
+              propertyId: 'p-1',
+              propertyName: 'Cliffhouse Alpha',
+              unitId: 'u-r1',
+              unitName: 'Suite A1',
+              guestName: 'Traveler One',
+              guestPhone: '+919811111111',
+              checkIn: '2028-05-08',
+              checkOut: '2028-05-10',
+              adults: 2,
+              children: 1,
+              pets: 0,
+              mealPlanName: 'All Meals',
+              status: 'CHECKED_IN',
+              kycCount: 1,
+              verifiedKycCount: 1,
+              kycRecords: [],
+            },
+          ],
+        }),
+      });
+    });
+    await page.route('**/api/v1/ops/bookings/HS-OPS1111', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          bookingCode: 'HS-OPS1111',
+          propertyId: 'p-1',
+          propertyName: 'Cliffhouse Alpha',
+          unitId: 'u-r1',
+          unitName: 'Suite A1',
+          guestName: 'Traveler One',
+          guestPhone: '+919811111111',
+          checkIn: '2028-05-10',
+          checkOut: '2028-05-12',
+          adults: 2,
+          children: 1,
+          pets: 0,
+          mealPlanName: 'All Meals',
+          status: 'CONFIRMED',
+          kycRecords: [
+            { id: 'kyc-1', bookingId: 'b-1', guestName: 'Traveler One', idType: 'AADHAAR', foreignNational: false, verified: false, createdAt: new Date().toISOString() },
+          ],
+        }),
+      });
+    });
+    await page.route('**/api/v1/ops/kyc/kyc-1/signed-url', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          kycId: 'kyc-1',
+          bookingCode: 'HS-OPS1111',
+          url: 'https://r2-private.example/kyc-1?X-Amz-Expires=300',
+          expiresInSeconds: 300,
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+        }),
+      });
+    });
+
+    await page.goto('http://127.0.0.1:4003/login');
+    await page.getByTestId('ops-login-phone').fill('9800000010');
+    await page.getByTestId('ops-login-submit').click();
+    await page.getByTestId('ops-login-otp').fill('123456');
+    await page.getByTestId('ops-login-submit').click();
+
+    await expect(page).toHaveURL(/\/today/);
+    await expect(page.getByTestId('ops-meal-headcounts')).toContainText('3');
+    await expect(page.getByTestId('ops-arrival-card')).toContainText('HS-OPS1111');
+
+    // Verify offline banner displays immediately when connectivity drops
+    await context.setOffline(true);
+    await expect(page.getByTestId('ops-offline-banner')).toBeVisible();
+    await context.setOffline(false);
+
+    await page.getByTestId('ops-checkin-link').click();
+    await expect(page).toHaveURL(/\/checkin\/HS-OPS1111/);
+    await page.getByTestId('ops-kyc-signed-url-btn').click();
+    await expect(page.getByTestId('ops-signed-url-box')).toContainText('Expires in 300s');
+
+    await page.route('**/api/v1/ops/bookings/HS-OPS1111/checkout', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          bookingCode: 'HS-OPS1111',
+          propertyId: 'p-1',
+          propertyName: 'Cliffhouse Alpha',
+          unitId: 'u-r1',
+          unitName: 'Suite A1',
+          guestName: 'Traveler One',
+          guestPhone: '+919811111111',
+          checkIn: '2028-05-10',
+          checkOut: '2028-05-12',
+          adults: 2,
+          children: 1,
+          pets: 0,
+          mealPlanName: 'All Meals',
+          status: 'COMPLETED',
+          kycRecords: [],
+        }),
+      });
+    });
+    await page.getByRole('link', { name: /Back to Today/i }).click();
+    await expect(page).toHaveURL(/\/today/);
+    await page.getByTestId('ops-checkout-link').click();
+    await expect(page).toHaveURL(/\/checkout\/HS-OPS1111/);
+    await page.getByTestId('ops-mark-checkout-btn').click();
+    await expect(page.locator('body')).toContainText('Checkout completed');
+  });
+
+  test('admin console creates WhatsApp manual booking link and views GSTR-8 Section 52 report', async ({ page }) => {
+    await page.route('**/api/v1/auth/login', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          accessToken: 'admin-jwt-e2e',
+          user: { id: 'a-1', fullName: 'Admin User', email: 'admin@test.in', phone: null, role: 'ADMIN' },
+        }),
+      });
+    });
+    await page.route(/\/api\/v1\/admin\/properties(\?.*)?$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          content: [
+            { id: 'p-1', ownerId: 'o-1', name: 'Cliffhouse Alpha', slug: 'cliff-alpha', city: 'Lonavala', state: 'Maharashtra', address: 'Hill Rd', latitude: null, longitude: null, gstRegistered: true, gstin: '27ABCDE1234F1Z5', commissionPct: 20, securityDepositDefault: 5000, amenities: [], policies: {}, published: true, createdAt: new Date().toISOString() },
+          ],
+          totalElements: 1,
+          totalPages: 1,
+          size: 20,
+          number: 0,
+        }),
+      });
+    });
+    await page.route('**/api/v1/admin/properties/p-1/*', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/api/v1/admin/properties/p-1/units', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { id: 'u-1', propertyId: 'p-1', parentUnitId: null, name: 'Suite A1', unitType: 'ROOM', baseGuests: 2, maxGuests: 3, weekdayPrice: 5000, weekendPrice: 6000, extraGuestPrice: 1000, active: true },
+        ]),
+      });
+    });
+    await page.route('**/api/v1/admin/units/u-1/pricing-overrides', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/api/v1/admin/coupons', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/api/v1/admin/tax-rules', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/api/v1/admin/bookings', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            bookingId: 'b-list-1',
+            bookingCode: 'HS-LONGROW01',
+            propertyId: 'p-1',
+            propertyName: 'Cliffhouse Alpha Mountain View Sanctuary',
+            unitId: 'u-1',
+            unitName: 'Presidential Infinity Villa Suite',
+            guestName: 'Aarav Kulkarni',
+            guestPhone: '+919820012345',
+            checkIn: '2028-06-10',
+            checkOut: '2028-06-14',
+            status: 'CONFIRMED',
+            source: 'WHATSAPP',
+            holdTtlMinutes: 180,
+            totalPayable: 45200,
+            paymentLinkUrl: 'https://rzp.io/i/stub-wa-55555',
+            expiresAt: new Date(Date.now() + 180 * 60_000).toISOString(),
+            createdAt: new Date().toISOString(),
+          },
+        ]),
+      });
+    });
+    await page.route('**/api/v1/admin/bookings/manual', async (route) => {
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          bookingId: 'b-wa-1',
+          bookingCode: 'HS-WA55555',
+          status: 'PENDING',
+          source: 'WHATSAPP',
+          holdTtlMinutes: 180,
+          razorpayOrderId: 'order_wa_1',
+          razorpayKeyId: 'rzp_test_stub',
+          amountInPaise: 1620000,
+          totalPayable: 16200,
+          expiresAt: new Date(Date.now() + 180 * 60_000).toISOString(),
+          paymentLinkUrl: 'https://rzp.io/i/stub-wa-55555',
+        }),
+      });
+    });
+    await page.route('**/api/v1/admin/finance/ledger*', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/api/v1/admin/finance/invoices*', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/api/v1/admin/finance/gstr8*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          month: '2028-05',
+          totalTaxableSupplies: 10000,
+          totalIgstTcs: 0,
+          totalCgstTcs: 25,
+          totalSgstTcs: 25,
+          totalTcsDeducted: 50,
+          rows: [],
+        }),
+      });
+    });
+
+    await page.goto('http://127.0.0.1:4001/login');
+    await page.locator('input[name="email"]').fill('admin@test.in');
+    await page.locator('input[name="password"]').fill('Admin123!');
+    await page.getByTestId('admin-login-submit').click();
+
+    await expect(page).toHaveURL(/\/onboarding/);
+    await page.getByRole('link', { name: 'Bookings & WhatsApp' }).click();
+    await expect(page).toHaveURL(/\/bookings/);
+
+    await page.getByTestId('manual-wa-checkin').fill('2028-06-10');
+    await page.getByTestId('manual-wa-checkout').fill('2028-06-12');
+    await page.getByTestId('manual-wa-submit').click();
+    await expect(page.getByTestId('manual-wa-payment-link')).toContainText('https://rzp.io/i/stub-wa-55555');
+
+    const bookingsOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(bookingsOverflow).toBe(false);
+
+    await page.getByRole('link', { name: 'Finance & GSTR-8' }).click();
+    await expect(page).toHaveURL(/\/finance/);
+    await page.getByRole('tab', { name: /Monthly GSTR-8/i }).click();
+    await expect(page.getByTestId('gstr8-total-tcs')).toContainText('50');
+  });
+});

@@ -1,0 +1,47 @@
+spring:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  auth:
+    jwt-secret: test-only-jwt-secret-key-at-least-32-bytes-long-0123456789
+    access-ttl-minutes: 15
+    refresh-ttl-days: 7
+    cookie-secure: true
+  otp:
+    ttl-seconds: 300
+    rate-limit-max-requests: 3
+    rate-limit-window-minutes: 10
+    max-verify-attempts: 5
+  storage:
+    r2-endpoint: ""
+    public-media-cdn-base-url: http://localhost:8080/media
+    local-root-dir: target/test-storage
+  cors:
+    allowed-origins: http://localhost:4200,http://localhost:4201
+  bootstrap-admin:
+    phone: ""
+    email: ""
+    password: ""
+  razorpay:
+    key-id: ""
+    key-secret: ""
+    webhook-secret: test-only-razorpay-webhook-secret-0123456789
+    allow-stub: true
+  booking:
+    direct-hold-ttl-minutes: 10
+    min-whatsapp-hold-ttl-minutes: 60
+    max-whatsapp-hold-ttl-minutes: 360
+    expiry-sweep-ms: 120000
+  outbox:
+    poll-ms: 60000
+    batch-size: 20
+    max-retries: 5
+  notification:
+    whatsapp-api-url: ""
+    whatsapp-api-token: ""
+    email-from: reservations@homestay.test

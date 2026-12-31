@@ -1,0 +1,61 @@
+name: homestay-platform-infra
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: homestay-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-homestay}
+      POSTGRES_USER: ${POSTGRES_USER:-homestay}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-homestay_dev_pg_pass}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - homestay_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-homestay} -d ${POSTGRES_DB:-homestay}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    container_name: homestay-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - homestay_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 3s
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: homestay-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-homestay}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-homestay_dev_rmq_pass}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - homestay_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  homestay_postgres_data:
+  homestay_redis_data:
+  homestay_rabbitmq_data:
