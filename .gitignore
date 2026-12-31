@@ -13,8 +13,18 @@ backend/.mvn/wrapper/maven-wrapper.jar
 frontend/node_modules/
 frontend/dist/
 frontend/.angular/
+frontend/coverage/
 frontend/playwright-report/
 frontend/test-results/
+
+# Security scan raw artifacts & Sonar scanner work dirs
+docs/security-reports/*.json
+docs/security-reports/*.html
+docs/security-reports/*.sarif
+docs/security-reports/*.xml
+docs/security-reports/*.md
+!docs/security-reports/.gitkeep
+**/.scannerwork/
 
 # Local storage & OS / IDE
 .local-storage/

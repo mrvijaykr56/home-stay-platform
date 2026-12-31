@@ -120,32 +120,40 @@ import { AdminApiService } from './admin-api.service';
               <table class="w-full text-left text-xs">
                 <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                   <tr>
-                    <th class="px-2 py-2.5">Code</th>
-                    <th class="px-2 py-2.5">Property / Unit</th>
-                    <th class="px-2 py-2.5">Guest</th>
-                    <th class="px-2 py-2.5">Stay</th>
-                    <th class="px-2 py-2.5">Source / TTL</th>
-                    <th class="px-2 py-2.5">Status</th>
-                    <th class="px-2 py-2.5 text-right">Amount</th>
-                    <th class="px-2 py-2.5">Actions</th>
+                    <th class="px-3 py-3">Code</th>
+                    <th class="px-3 py-3">Property / Unit</th>
+                    <th class="px-3 py-3">Guest</th>
+                    <th class="px-3 py-3">Stay</th>
+                    <th class="px-3 py-3">Source / TTL</th>
+                    <th class="px-3 py-3">Status</th>
+                    <th class="px-3 py-3 text-right">Amount</th>
+                    <th class="px-3 py-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-[#E7E0D6]">
                   @for (b of bookings(); track b.bookingId) {
-                    <tr class="hover:bg-[#FAF8F5]/70">
-                      <td class="tabular-nums px-2 py-3 font-semibold text-[#1C1917]">{{ b.bookingCode }}</td>
-                      <td class="px-2 py-3">{{ b.propertyName }}<br /><span class="text-[#57534E]">{{ b.unitName }}</span></td>
-                      <td class="px-2 py-3">{{ b.guestName }}<br /><span class="tabular-nums text-[#57534E]">{{ b.guestPhone }}</span></td>
-                      <td class="tabular-nums px-2 py-3">{{ b.checkIn }} → {{ b.checkOut }}</td>
-                      <td class="px-2 py-3">
-                        <span class="tabular-nums">{{ b.source }} ({{ b.holdTtlMinutes }}m)</span>
+                    <tr class="transition hover:bg-[#FAF8F5]/80">
+                      <td class="tabular-nums px-3 py-3.5 font-semibold text-[#1C1917]">{{ b.bookingCode }}</td>
+                      <td class="px-3 py-3.5">{{ b.propertyName }}<br /><span class="text-[#57534E]">{{ b.unitName }}</span></td>
+                      <td class="px-3 py-3.5">{{ b.guestName }}<br /><span class="tabular-nums text-[#57534E]">{{ b.guestPhone }}</span></td>
+                      <td class="tabular-nums px-3 py-3.5">{{ b.checkIn }} → {{ b.checkOut }}</td>
+                      <td class="px-3 py-3.5">
+                        <span
+                          class="tabular-nums inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
+                          [class.bg-teal-50]="b.source === 'WHATSAPP'"
+                          [class.text-[#0D6B61]]="b.source === 'WHATSAPP'"
+                          [class.bg-[#F2ECE4]]="b.source !== 'WHATSAPP'"
+                          [class.text-[#1C1917]]="b.source !== 'WHATSAPP'"
+                        >
+                          {{ b.source }} ({{ b.holdTtlMinutes }}m)
+                        </span>
                         @if (b.paymentLinkUrl) {
                           <br />
                           <a
                             [href]="b.paymentLinkUrl"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="text-[11px] font-medium text-[#1F3A32] underline"
+                            class="mt-1 inline-block text-[11px] font-medium text-[#1F3A32] underline"
                           >
                             Pay Link
                           </a>
@@ -158,9 +166,23 @@ import { AdminApiService } from './admin-api.service';
                           </button>
                         }
                       </td>
-                      <td class="px-2 py-3 font-semibold text-[#1C1917]">{{ b.status }}</td>
-                      <td class="tabular-nums px-2 py-3 text-right font-semibold text-[#1C1917]">{{ b.totalPayable | inr }}</td>
-                      <td class="px-2 py-3">
+                      <td class="px-3 py-3.5">
+                        <span
+                          class="inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
+                          [class.bg-emerald-50]="b.status === 'CONFIRMED' || b.status === 'CHECKED_IN'"
+                          [class.text-[#166534]]="b.status === 'CONFIRMED' || b.status === 'CHECKED_IN'"
+                          [class.bg-[#FEF3C7]]="b.status === 'PENDING'"
+                          [class.text-[#B45309]]="b.status === 'PENDING'"
+                          [class.bg-red-50]="b.status === 'CANCELLED' || b.status === 'EXPIRED'"
+                          [class.text-[#B91C1C]]="b.status === 'CANCELLED' || b.status === 'EXPIRED'"
+                          [class.bg-[#F2ECE4]]="b.status === 'COMPLETED'"
+                          [class.text-[#57534E]]="b.status === 'COMPLETED'"
+                        >
+                          {{ b.status }}
+                        </span>
+                      </td>
+                      <td class="tabular-nums px-3 py-3.5 text-right font-semibold text-[#1C1917]">{{ b.totalPayable | inr }}</td>
+                      <td class="px-3 py-3.5">
                         @if (b.status === 'PENDING' || b.status === 'CONFIRMED') {
                           <button
                             mat-stroked-button

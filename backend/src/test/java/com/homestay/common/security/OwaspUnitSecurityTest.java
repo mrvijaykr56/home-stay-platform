@@ -12,6 +12,8 @@ import com.homestay.common.audit.SecurityEventLogger;
 import com.homestay.common.auth.AuthController;
 import com.homestay.common.auth.AuthService;
 import com.homestay.common.auth.OtpRateLimiter;
+import com.homestay.common.auth.UserEntity;
+import com.homestay.common.auth.UserRole;
 import com.homestay.common.config.AuthProperties;
 import com.homestay.common.config.CorsProperties;
 import com.homestay.common.config.NotificationProperties;
@@ -21,7 +23,13 @@ import com.homestay.common.config.StorageProperties;
 import com.homestay.common.exception.ForbiddenException;
 import com.homestay.common.exception.RateLimitExceededException;
 import jakarta.servlet.FilterChain;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -181,5 +189,54 @@ class OwaspUnitSecurityTest {
 
 		assertThatThrownBy(() -> controller.logout(null, badRefererReq))
 				.isInstanceOf(ForbiddenException.class);
+	}
+
+	@Test
+	void jwtTokenProviderRejectsJweZipAlgConfusionAndOversizedTokens_ISS074() throws Exception {
+		AuthProperties props = new AuthProperties();
+		props.setJwtSecret("0123456789abcdef0123456789abcdef0123456789abcdef");
+		props.setAccessTtlMinutes(15);
+		JwtTokenProvider provider = new JwtTokenProvider(props);
+
+		UserEntity user = new UserEntity();
+		user.setId(UUID.randomUUID());
+		user.setRole(UserRole.GUEST);
+		user.setPhone("+919876543210");
+		String validToken = provider.generateAccessToken(user);
+		AuthenticatedUser parsed = provider.parseAccessToken(validToken);
+		assertThat(parsed.userId()).isEqualTo(user.getId());
+		assertThat(parsed.role()).isEqualTo(UserRole.GUEST);
+		assertThat(parsed.phone()).isEqualTo("+919876543210");
+		assertThat(parsed.email()).isNull();
+
+		// 1. Oversized token must be rejected
+		String oversized = "eyJhbGciOiJIUzI1NiJ9." + "a".repeat(9000) + ".sig";
+		assertThatThrownBy(() -> provider.parseAccessToken(oversized))
+				.isInstanceOf(RuntimeException.class);
+
+		// 2. Five-segment JWE token must be rejected
+		assertThatThrownBy(() -> provider.parseAccessToken("eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4R0NNIn0..aaaa.bbbb.cccc"))
+				.isInstanceOf(RuntimeException.class);
+
+		// 3. Compressed JWS (`zip` header) must be rejected even when signed with valid key (CVE-2026-142242 guard)
+		String zipHeader = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString("{\"alg\":\"HS256\",\"zip\":\"DEF\"}".getBytes(StandardCharsets.UTF_8));
+		String payload = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString(("{\"iss\":\"homestay-platform\",\"jti\":\"j1\",\"sub\":\"" + user.getId()
+						+ "\",\"role\":\"GUEST\",\"type\":\"access\",\"exp\":"
+						+ (Instant.now().getEpochSecond() + 300) + "}").getBytes(StandardCharsets.UTF_8));
+		Mac mac = Mac.getInstance("HmacSHA256");
+		mac.init(new SecretKeySpec(props.getJwtSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+		String sig = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString(mac.doFinal((zipHeader + "." + payload).getBytes(StandardCharsets.UTF_8)));
+		assertThatThrownBy(() -> provider.parseAccessToken(zipHeader + "." + payload + "." + sig))
+				.isInstanceOf(IllegalArgumentException.class)
+				.hasMessageContaining("Unsupported");
+
+		// 4. Unsigned / alg=none confusion must be rejected
+		String noneHeader = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString("{\"alg\":\"none\"}".getBytes(StandardCharsets.UTF_8));
+		assertThatThrownBy(() -> provider.parseAccessToken(noneHeader + "." + payload + "."))
+				.isInstanceOf(RuntimeException.class);
 	}
 }

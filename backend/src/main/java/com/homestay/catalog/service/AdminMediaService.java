@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import com.homestay.catalog.entity.PropertyMediaEntity;
+import com.homestay.catalog.enums.PropertyMediaType;
 import com.homestay.catalog.repository.PropertyMediaRepository;
 import com.homestay.catalog.repository.PropertyRepository;
 
@@ -26,7 +27,9 @@ import com.homestay.catalog.repository.PropertyRepository;
 public class AdminMediaService {
 
 	private static final Logger log = LoggerFactory.getLogger(AdminMediaService.class);
-	private static final long MAX_MEDIA_BYTES = 10L * 1024L * 1024L;
+	private static final long MAX_IMAGE_BYTES = 10L * 1024L * 1024L;
+	private static final long MAX_PANORAMA_BYTES = 15L * 1024L * 1024L;
+	private static final long MAX_VIDEO_BYTES = 50L * 1024L * 1024L;
 
 	private final PropertyMediaRepository mediaRepository;
 	private final PropertyRepository propertyRepository;
@@ -61,27 +64,52 @@ public class AdminMediaService {
 			int displayOrder,
 			boolean hero,
 			UUID actorUserId) {
+		return upload(propertyId, file, PropertyMediaType.IMAGE, caption, displayOrder, hero, actorUserId);
+	}
+
+	@Transactional
+	public PropertyMediaResponse upload(
+			UUID propertyId,
+			MultipartFile file,
+			PropertyMediaType mediaType,
+			String caption,
+			int displayOrder,
+			boolean hero,
+			UUID actorUserId) {
 		if (!propertyRepository.existsById(propertyId)) {
 			throw new ResourceNotFoundException("PROPERTY_NOT_FOUND", "Property not found");
 		}
 		if (displayOrder < 0) {
 			throw new BadRequestException("INVALID_DISPLAY_ORDER", "displayOrder must be >= 0");
 		}
-		if (file == null || file.isEmpty()) {
-			throw new BadRequestException("EMPTY_MEDIA_FILE", "Uploaded image file must not be empty");
+		PropertyMediaType resolvedType = mediaType != null ? mediaType : PropertyMediaType.IMAGE;
+		if (resolvedType == PropertyMediaType.VIDEO && hero) {
+			throw new BadRequestException("HERO_MUST_BE_IMAGE", "Hero cover must be an image rather than video");
 		}
-		if (file.getSize() > MAX_MEDIA_BYTES) {
-			throw new BadRequestException("MEDIA_TOO_LARGE", "Image size exceeds 10MB limit");
+		if (file == null || file.isEmpty()) {
+			throw new BadRequestException("EMPTY_MEDIA_FILE", "Uploaded media file must not be empty");
+		}
+		long maxAllowedBytes = switch (resolvedType) {
+			case VIDEO -> MAX_VIDEO_BYTES;
+			case PANORAMA_360 -> MAX_PANORAMA_BYTES;
+			case IMAGE -> MAX_IMAGE_BYTES;
+		};
+		if (file.getSize() > maxAllowedBytes) {
+			throw new BadRequestException("MEDIA_TOO_LARGE",
+					"Uploaded media exceeds " + (maxAllowedBytes / (1024 * 1024)) + "MB limit");
 		}
 
 		if (caption != null && caption.trim().length() > 200) {
 			throw new BadRequestException("CAPTION_TOO_LONG", "Caption must be at most 200 characters");
 		}
 		byte[] bytes = readBytes(file);
-		if (bytes.length > MAX_MEDIA_BYTES) {
-			throw new BadRequestException("MEDIA_TOO_LARGE", "Image size exceeds 10MB limit");
+		if (bytes.length > maxAllowedBytes) {
+			throw new BadRequestException("MEDIA_TOO_LARGE",
+					"Uploaded media exceeds " + (maxAllowedBytes / (1024 * 1024)) + "MB limit");
 		}
-		DetectedImageFormat format = detectFormat(bytes);
+		DetectedImageFormat format = resolvedType == PropertyMediaType.VIDEO
+				? detectVideoFormat(bytes)
+				: detectFormat(bytes);
 		String objectKey = "properties/" + propertyId + "/" + UUID.randomUUID() + "." + format.extension();
 
 		if (hero) {
@@ -93,6 +121,7 @@ public class AdminMediaService {
 		entity.setPropertyId(propertyId);
 		entity.setR2Key(uploaded.key());
 		entity.setCdnUrl(uploaded.cdnUrl());
+		entity.setMediaType(resolvedType);
 		entity.setCaption(caption != null && !caption.isBlank() ? caption.trim() : null);
 		entity.setDisplayOrder(displayOrder);
 		entity.setHero(hero);
@@ -117,9 +146,14 @@ public class AdminMediaService {
 	public PropertyMediaResponse updateMetadata(UUID mediaId, PropertyMediaUpdateRequest req, UUID actorUserId) {
 		PropertyMediaEntity entity = mediaRepository.findById(mediaId)
 				.orElseThrow(() -> new ResourceNotFoundException("MEDIA_NOT_FOUND", "Property media not found"));
+		PropertyMediaType targetType = req.mediaType() != null ? req.mediaType() : entity.getMediaType();
+		if (targetType == PropertyMediaType.VIDEO && req.hero()) {
+			throw new BadRequestException("HERO_MUST_BE_IMAGE", "Hero cover must be an image rather than video");
+		}
 		if (req.hero() && !entity.isHero()) {
 			clearHeroFlag(entity.getPropertyId());
 		}
+		entity.setMediaType(targetType);
 		entity.setCaption(req.caption() != null && !req.caption().isBlank() ? req.caption().trim() : null);
 		entity.setDisplayOrder(req.displayOrder());
 		entity.setHero(req.hero());
@@ -202,6 +236,25 @@ public class AdminMediaService {
 		}
 		throw new BadRequestException("UNSUPPORTED_MEDIA_FORMAT",
 				"Only valid JPEG, PNG, WebP, or AVIF images are permitted");
+	}
+
+	public static DetectedImageFormat detectVideoFormat(byte[] bytes) {
+		if (bytes.length >= 12
+				&& "ftyp".equals(new String(bytes, 4, 4, StandardCharsets.US_ASCII))) {
+			String brand = new String(bytes, 8, 4, StandardCharsets.US_ASCII);
+			if (!"avif".equals(brand) && !"avis".equals(brand) && !"mif1".equals(brand) && !"msf1".equals(brand)) {
+				return new DetectedImageFormat("mp4", "video/mp4");
+			}
+		}
+		if (bytes.length >= 4
+				&& (bytes[0] & 0xFF) == 0x1A
+				&& (bytes[1] & 0xFF) == 0x45
+				&& (bytes[2] & 0xFF) == 0xDF
+				&& (bytes[3] & 0xFF) == 0xA3) {
+			return new DetectedImageFormat("webm", "video/webm");
+		}
+		throw new BadRequestException("UNSUPPORTED_MEDIA_FORMAT",
+				"Only valid MP4 or WebM videos are permitted");
 	}
 
 	public record DetectedImageFormat(String extension, String contentType) {

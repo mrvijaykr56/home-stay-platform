@@ -1,0 +1,1 @@
+Raw scanner outputs (JSON, HTML, SARIF, XML) are generated here and git-ignored. Summarized results belong in ../SECURITY_AUDIT_REPORT.md.

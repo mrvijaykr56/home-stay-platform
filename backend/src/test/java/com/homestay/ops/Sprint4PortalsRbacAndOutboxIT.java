@@ -39,7 +39,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
@@ -399,7 +399,7 @@ class Sprint4PortalsRbacAndOutboxIT {
 				.andExpect(jsonPath("$.settlementStatus").value("SETTLED"))
 				.andExpect(jsonPath("$.settlementReference").value("NEFT-2028-001"));
 
-		String currentMonth = YearMonth.now(ZoneOffset.UTC).toString();
+		String currentMonth = YearMonth.now(ZoneId.of("Asia/Kolkata")).toString();
 		mockMvc.perform(get("/api/v1/admin/finance/gstr8")
 						.param("month", currentMonth)
 						.header(HttpHeaders.AUTHORIZATION, adminToken))

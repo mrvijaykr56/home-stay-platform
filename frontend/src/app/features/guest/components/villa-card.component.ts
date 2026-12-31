@@ -1,11 +1,12 @@
 import { NgOptimizedImage, isPlatformBrowser } from '@angular/common';
-import { Component, PLATFORM_ID, computed, inject, input, signal } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, PLATFORM_ID, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   InrCurrencyPipe,
   PublicPropertyDto,
   ToastService,
   extractMountainMetadata,
+  normalizeMediaUrl,
   roundInr,
 } from '@homestay/shared-models';
 
@@ -21,6 +22,8 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
     >
       <div
         class="relative aspect-[4/3] w-full overflow-hidden bg-[#F2ECE4]"
+        (mouseenter)="onCardEnter()"
+        (mouseleave)="onCardLeave()"
         (touchstart)="onTouchStart($event)"
         (touchend)="onTouchEnd($event)"
       >
@@ -28,22 +31,39 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
           [routerLink]="['/villa', property().slug]"
           [queryParams]="queryParams()"
           [attr.aria-label]="'Explore ' + property().name"
+          (mouseenter)="onPhotoEnter()"
+          (mouseleave)="onPhotoLeave()"
           class="block h-full w-full"
         >
           @if (activeImageUrl(); as imgUrl) {
             <img
               [ngSrc]="imgUrl"
               [alt]="property().name + ' in ' + property().city"
-              fill
+              width="1200"
+              height="900"
               sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
               loading="lazy"
-              class="object-cover transition duration-500 group-hover:scale-[1.03]"
+              class="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
             />
           } @else {
             <div class="flex h-full w-full flex-col items-center justify-center bg-[#1F3A32]/10 px-4 text-center text-xs uppercase tracking-[0.14em] text-[#57534E]">
               <span>{{ property().city }}</span>
               <span class="mt-1 text-[10px] text-[#9A4E2A]">{{ property().state }}</span>
             </div>
+          }
+          @if (isBrowser && videoPreviewActive() && safeVideoUrl(); as vidUrl) {
+            <video
+              [src]="vidUrl"
+              [poster]="activeImageUrl() || ''"
+              autoplay
+              muted
+              loop
+              playsinline
+              preload="metadata"
+              aria-hidden="true"
+              data-testid="card-autoplay-video"
+              class="pointer-events-none absolute inset-0 h-full w-full object-cover"
+            ></video>
           }
           <div class="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#1C1917]/40 via-transparent to-transparent"></div>
         </a>
@@ -53,6 +73,32 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
         >
           ✓ Managed &amp; Verified
         </span>
+
+        @if (safeVideoUrl() || property().hasPanorama360) {
+          <div class="absolute bottom-2.5 left-3 z-10 flex items-center gap-1.5">
+            @if (safeVideoUrl()) {
+              <button
+                type="button"
+                (click)="toggleVideoPreview()"
+                [attr.aria-pressed]="pinnedVideo()"
+                data-testid="card-video-toggle"
+                class="inline-flex items-center gap-1 rounded-full border border-white/30 bg-[#1C1917]/80 px-2.5 py-1 text-[10px] font-semibold text-[#FAF8F5] backdrop-blur-md transition hover:bg-[#1F3A32]"
+              >
+                <span>{{ pinnedVideo() ? '❚❚ Video' : '▶ Video' }}</span>
+              </button>
+            }
+            @if (property().hasPanorama360) {
+              <a
+                [routerLink]="['/villa', property().slug]"
+                [queryParams]="panoramaQueryParams()"
+                data-testid="card-360-link"
+                class="inline-flex items-center gap-1 rounded-full border border-white/30 bg-[#1C1917]/80 px-2.5 py-1 text-[10px] font-semibold text-[#FAF8F5] backdrop-blur-md transition hover:bg-[#9A4E2A]"
+              >
+                <span>360° Tour</span>
+              </a>
+            }
+          </div>
+        }
 
         <div class="absolute right-3 top-3 flex items-center gap-1.5">
           @if (mountain().altitudeFormatted; as alt) {
@@ -187,9 +233,12 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
     </article>
   `,
 })
-export class VillaCardComponent {
+export class VillaCardComponent implements AfterViewInit {
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly elRef = inject(ElementRef<HTMLElement>);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly toast = inject(ToastService);
+  readonly isBrowser = isPlatformBrowser(this.platformId);
 
   readonly property = input.required<PublicPropertyDto>();
   readonly images = input<string[]>([]);
@@ -197,18 +246,87 @@ export class VillaCardComponent {
   readonly guestCount = input<number>(0);
 
   readonly slideIndex = signal(0);
+  readonly pinnedVideo = signal(false);
+  private readonly hoveredCard = signal(false);
+  private readonly hoveredVideo = signal(false);
+  private readonly visibleOnScreen = signal(false);
+  private readonly userInteracted = signal(false);
   private readonly savedIds = signal<Set<string>>(this.readSavedIds());
   private touchStartX: number | null = null;
 
   readonly mountain = computed(() => extractMountainMetadata(this.property()));
+  readonly safeVideoUrl = computed(() => normalizeMediaUrl(this.property().videoUrl ?? null) || null);
+  readonly videoPreviewActive = computed(() => Boolean(this.safeVideoUrl()) && (this.pinnedVideo() || this.hoveredVideo()));
+  readonly panoramaQueryParams = computed(() => ({ ...this.queryParams(), media: '360' }));
+
+  ngAfterViewInit(): void {
+    if (!this.isBrowser) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          this.visibleOnScreen.set(entries.some((e) => e.isIntersecting));
+        },
+        { threshold: 0.35 },
+      );
+      observer.observe(this.elRef.nativeElement);
+    } else {
+      this.visibleOnScreen.set(true);
+    }
+    const timer = setInterval(() => {
+      if (
+        this.visibleOnScreen() &&
+        !this.hoveredCard() &&
+        !this.userInteracted() &&
+        !this.videoPreviewActive() &&
+        this.galleryImages().length > 1
+      ) {
+        this.slideIndex.update((i) => (i + 1) % this.galleryImages().length);
+      }
+    }, 4500);
+    this.destroyRef.onDestroy(() => {
+      clearInterval(timer);
+      observer?.disconnect();
+    });
+  }
+
+  onCardEnter(): void {
+    this.hoveredCard.set(true);
+  }
+
+  onCardLeave(): void {
+    this.hoveredCard.set(false);
+    this.hoveredVideo.set(false);
+  }
+
+  onPhotoEnter(): void {
+    if (this.safeVideoUrl()) {
+      this.hoveredVideo.set(true);
+    }
+  }
+
+  onPhotoLeave(): void {
+    this.hoveredVideo.set(false);
+  }
+
+  toggleVideoPreview(): void {
+    this.userInteracted.set(true);
+    const next = !this.pinnedVideo();
+    this.pinnedVideo.set(next);
+    if (!next) {
+      this.hoveredVideo.set(false);
+    }
+  }
 
   readonly galleryImages = computed(() => {
-    const hero = this.property().heroImageUrl;
+    const hero = normalizeMediaUrl(this.property().heroImageUrl);
     const extras = this.images();
     const list: string[] = [];
     if (hero) list.push(hero);
     for (const url of extras) {
-      if (url && !list.includes(url)) list.push(url);
+      const normalized = normalizeMediaUrl(url);
+      if (normalized && !list.includes(normalized)) list.push(normalized);
     }
     return list;
   });
@@ -265,12 +383,14 @@ export class VillaCardComponent {
   }
 
   prevSlide(): void {
+    this.userInteracted.set(true);
     const total = this.galleryImages().length;
     if (total <= 1) return;
     this.slideIndex.update((i) => (i - 1 + total) % total);
   }
 
   nextSlide(): void {
+    this.userInteracted.set(true);
     const total = this.galleryImages().length;
     if (total <= 1) return;
     this.slideIndex.update((i) => (i + 1) % total);

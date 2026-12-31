@@ -22,6 +22,7 @@ import {
   PricingOverrideUpsertRequest,
   PropertyDto,
   PropertyMediaDto,
+  PropertyMediaType,
   PropertyMediaUpdateRequest,
   PropertyPublishRequest,
   PropertyUpsertRequest,
@@ -158,7 +159,14 @@ export class AdminApiService {
     return this.http.get<PropertyMediaDto[]>(`${this.base}/properties/${encodeURIComponent(propertyId)}/media`);
   }
 
-  uploadMedia(propertyId: string, file: File, caption: string, displayOrder: number, hero: boolean) {
+  uploadMedia(
+    propertyId: string,
+    file: File,
+    caption: string,
+    displayOrder: number,
+    hero: boolean,
+    mediaType: PropertyMediaType = 'IMAGE',
+  ) {
     const form = new FormData();
     form.append('file', file);
     if (caption) {
@@ -166,6 +174,7 @@ export class AdminApiService {
     }
     form.append('displayOrder', String(displayOrder));
     form.append('hero', String(hero));
+    form.append('mediaType', mediaType);
     return this.http.post<PropertyMediaDto>(
       `${this.base}/properties/${encodeURIComponent(propertyId)}/media`,
       form,

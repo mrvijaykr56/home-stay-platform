@@ -526,26 +526,34 @@ test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Pollin
     await page.goto('/');
     page.off('response', collectInitial);
 
-    const restrictedChunksLoaded: string[] = [];
-    page.on('response', (res) => {
+    const restrictedChunksLoaded: { url: string; body: string }[] = [];
+    page.on('response', async (res) => {
       const url = res.url();
       if (url.endsWith('.js') && !initialChunks.has(url)) {
-        restrictedChunksLoaded.push(url);
+        const body = await res.text().catch(() => '');
+        restrictedChunksLoaded.push({ url, body });
       }
     });
 
-    // Unauthenticated navigation to protected route redirects to /login?returnUrl=... with zero lazy portal chunks loaded
+    // Unauthenticated navigation to protected portal redirects to /partner/login?returnUrl=... without downloading restricted portal chunks
     await page.goto('/admin/properties');
-    await expect(page).toHaveURL(/\/login\?returnUrl=%2Fadmin%2Fproperties/);
-    expect(restrictedChunksLoaded).toEqual([]);
+    await expect(page).toHaveURL(/\/partner\/login\?returnUrl=%2Fadmin%2Fproperties/);
+    await expect(page.getByTestId('login-email-input')).toBeVisible();
+    for (const chunk of restrictedChunksLoaded) {
+      expect(chunk.body).not.toMatch(/Homeowner Portal|Homestay Caretaker Ops|Super Admin Console/);
+    }
+    restrictedChunksLoaded.length = 0;
 
-    // Sign in as GUEST via /login -> lands on /
-    await page.getByTestId('login-tab-otp').click();
+    // Sign in as GUEST via pure guest /login (zero partner/staff UI) -> lands on /
+    await page.goto('/login');
+    await expect(page.getByTestId('login-tab-password')).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText(/Caretaker|Super Admin|Homeowner/i);
     await page.getByTestId('login-phone-input').fill('+919876543210');
     await page.getByTestId('login-otp-submit').click();
     await page.getByTestId('login-otp-input').fill('123456');
     await page.getByTestId('login-otp-submit').click();
     await expect(page).toHaveURL(/\/$/);
+    restrictedChunksLoaded.length = 0;
 
     // Authenticated GUEST attempting /owner, /ops, /admin -> redirected to /unauthorized with zero restricted chunks loaded
     for (const forbiddenRoute of ['/owner/dashboard', '/ops/today', '/admin/finance']) {

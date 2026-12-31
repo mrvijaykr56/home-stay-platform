@@ -1,5 +1,6 @@
 export type UserRole = 'GUEST' | 'OWNER' | 'CARETAKER' | 'ADMIN';
 export type UnitType = 'ENTIRE_VILLA' | 'ROOM';
+export type PropertyMediaType = 'IMAGE' | 'VIDEO' | 'PANORAMA_360';
 export type DiscountType = 'PERCENTAGE' | 'FLAT';
 export type BookingStatus = 'PENDING' | 'CONFIRMED' | 'CHECKED_IN' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
 export type BookingSource = 'DIRECT' | 'WHATSAPP' | 'OTA';
@@ -131,6 +132,7 @@ export interface PropertyMediaDto {
   propertyId: string;
   r2Key: string;
   cdnUrl: string;
+  mediaType?: PropertyMediaType;
   caption: string | null;
   displayOrder: number;
   hero: boolean;
@@ -141,6 +143,7 @@ export interface PublicPropertyMediaDto {
   id: string;
   propertyId: string;
   cdnUrl: string;
+  mediaType?: PropertyMediaType;
   caption: string | null;
   displayOrder: number;
   hero: boolean;
@@ -159,6 +162,7 @@ export interface PropertyMediaUpdateRequest {
   caption: string | null;
   displayOrder: number | null;
   hero: boolean | null;
+  mediaType?: PropertyMediaType | null;
 }
 
 export interface SettleLedgerRequest {
@@ -242,6 +246,8 @@ export interface PublicPropertyDto {
   policies: PropertyPoliciesMetadata;
   heroImageUrl: string | null;
   previewMediaUrls?: string[];
+  videoUrl?: string | null;
+  hasPanorama360?: boolean;
   bedroomCount: number;
   maxGuests: number;
   startingNightlyPrice: number | null;

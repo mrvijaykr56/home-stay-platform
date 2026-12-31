@@ -10,15 +10,20 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
   imports: [RouterOutlet, RouterLink, MatButtonModule],
   template: `
     <div class="min-h-screen bg-[#FAF8F5] text-[#1C1917]">
-      <header class="sticky top-0 z-30 border-b border-[#E7E0D6] bg-[#1F3A32] px-4 py-3.5 text-[#FAF8F5] shadow-sm sm:px-6">
+      <header class="sticky top-0 z-30 border-b border-[#162B25] bg-[#1F3A32]/95 px-4 py-3.5 text-[#FAF8F5] shadow-sm backdrop-blur-md sm:px-6">
         <div class="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
-          <div>
-            <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#F2ECE4]/80">
-              Haven &amp; Hearth
-            </p>
-            <a routerLink="/ops/today" class="font-display text-xl font-semibold text-white sm:text-2xl">
-              Homestay Caretaker Ops
-            </a>
+          <div class="flex items-center gap-2.5">
+            <div>
+              <p class="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#F2ECE4]/75">
+                Haven &amp; Hearth
+              </p>
+              <a routerLink="/ops/today" class="font-display text-xl font-semibold text-white sm:text-2xl">
+                Homestay Caretaker Ops
+              </a>
+            </div>
+            <span class="hidden rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#F2ECE4] sm:inline-flex">
+              Field PWA
+            </span>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
             <a
@@ -82,10 +87,10 @@ export class OpsShellComponent implements OnInit, OnDestroy {
   logout(): void {
     this.offlineQueue.clearAllLocalData();
     this.auth.logout().subscribe({
-      next: () => void this.router.navigate(['/login']),
+      next: () => void this.router.navigate(['/partner/login']),
       error: () => {
         this.auth.clearSession();
-        void this.router.navigate(['/login']);
+        void this.router.navigate(['/partner/login']);
       },
     });
   }

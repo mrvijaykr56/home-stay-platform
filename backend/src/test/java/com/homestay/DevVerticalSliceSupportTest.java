@@ -18,6 +18,7 @@ import com.homestay.catalog.entity.MealPlanEntity;
 import com.homestay.catalog.entity.PropertyEntity;
 import com.homestay.catalog.entity.PropertyMediaEntity;
 import com.homestay.catalog.entity.UnitEntity;
+import com.homestay.catalog.enums.PropertyMediaType;
 import com.homestay.catalog.enums.UnitType;
 import com.homestay.catalog.repository.CouponRepository;
 import com.homestay.catalog.repository.MealPlanRepository;
@@ -163,7 +164,7 @@ class DevVerticalSliceSupportTest {
 	}
 
 	@Test
-	void devSeederIsIdempotentAcrossEmptyAndPreSeededStates() {
+	void devSeederIsIdempotentAcrossEmptyAndPreSeededStates() throws Exception {
 		UserRepository userRepo = mock(UserRepository.class);
 		PropertyRepository propRepo = mock(PropertyRepository.class);
 		UnitRepository unitRepo = mock(UnitRepository.class);
@@ -176,6 +177,37 @@ class DevVerticalSliceSupportTest {
 		sp.setLocalRootDir(tempDir.toString());
 		sp.setPublicMediaCdnBaseUrl("http://localhost:8080/media");
 		LocalStubStorageAdapter storage = new LocalStubStorageAdapter(sp);
+
+		Path packDir = tempDir.resolve("seed-packs").resolve("nanda-skyglass-mukteshwar");
+		java.nio.file.Files.createDirectories(packDir);
+		java.nio.file.Files.write(packDir.resolve("tour.mp4"), "0000ftypisom".getBytes());
+		java.nio.file.Files.write(packDir.resolve("panorama-360.jpg"), new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0});
+
+		PropertyEntity draftProp = new PropertyEntity();
+		draftProp.setId(UUID.randomUUID());
+		draftProp.setSlug("draft-estate");
+		draftProp.setPublished(false);
+
+		PropertyEntity needsRichMedia = new PropertyEntity();
+		needsRichMedia.setId(UUID.randomUUID());
+		needsRichMedia.setSlug("custom-villa-fallback");
+		needsRichMedia.setName("Custom Villa");
+		needsRichMedia.setPublished(true);
+
+		PropertyEntity alreadyComplete = new PropertyEntity();
+		alreadyComplete.setId(UUID.randomUUID());
+		alreadyComplete.setSlug("nanda-skyglass-mukteshwar");
+		alreadyComplete.setPublished(true);
+
+		PropertyMediaEntity existingVideo = new PropertyMediaEntity();
+		existingVideo.setMediaType(PropertyMediaType.VIDEO);
+		PropertyMediaEntity existingPano = new PropertyMediaEntity();
+		existingPano.setMediaType(PropertyMediaType.PANORAMA_360);
+
+		when(propRepo.findAll()).thenReturn(List.of(draftProp, needsRichMedia, alreadyComplete));
+		when(mediaRepo.findByPropertyIdOrderByHeroDescDisplayOrderAscCreatedAtAsc(any())).thenReturn(List.of());
+		when(mediaRepo.findByPropertyIdOrderByHeroDescDisplayOrderAscCreatedAtAsc(alreadyComplete.getId()))
+				.thenReturn(List.of(existingVideo, existingPano));
 
 		when(taxRepo.findAllByOrderByEffectiveFromDescMinNightlyTariffAsc()).thenReturn(List.of());
 		when(couponRepo.findByCodeIgnoreCase(any())).thenReturn(Optional.empty());
@@ -200,7 +232,6 @@ class DevVerticalSliceSupportTest {
 		when(unitRepo.findByPropertyIdOrderByUnitTypeAscNameAsc(any())).thenReturn(List.of());
 		when(mealRepo.findByPropertyIdOrderByNameAsc(any())).thenReturn(List.of());
 		when(overrideRepo.findByUnitId(any())).thenReturn(List.of());
-		when(mediaRepo.findByPropertyIdOrderByHeroDescDisplayOrderAscCreatedAtAsc(any())).thenReturn(List.of());
 
 		DevUttarakhandSeedRunner runner = new DevUttarakhandSeedRunner(
 				userRepo, propRepo, unitRepo, mediaRepo, mealRepo, overrideRepo, taxRepo, couponRepo,
@@ -210,7 +241,7 @@ class DevVerticalSliceSupportTest {
 		verify(taxRepo, org.mockito.Mockito.times(2)).save(any());
 		verify(couponRepo, org.mockito.Mockito.times(4)).save(any(CouponEntity.class));
 		verify(propRepo, org.mockito.Mockito.times(5)).save(any(PropertyEntity.class));
-		verify(mediaRepo, org.mockito.Mockito.times(25)).save(any(PropertyMediaEntity.class));
+		verify(mediaRepo, org.mockito.Mockito.times(27)).save(any(PropertyMediaEntity.class));
 		verify(mealRepo, org.mockito.Mockito.times(10)).save(any(MealPlanEntity.class));
 		verify(overrideRepo, org.mockito.Mockito.times(5)).save(any(PricingOverrideEntity.class));
 	}
@@ -247,13 +278,22 @@ class DevVerticalSliceSupportTest {
 
 		PropertyMediaEntity m1 = new PropertyMediaEntity();
 		m1.setPropertyId(p1Id);
+		m1.setMediaType(PropertyMediaType.IMAGE);
 		m1.setCdnUrl("http://localhost:8080/media/1.jpg");
+		PropertyMediaEntity mVid = new PropertyMediaEntity();
+		mVid.setPropertyId(p1Id);
+		mVid.setMediaType(PropertyMediaType.VIDEO);
+		mVid.setCdnUrl("http://localhost:8080/media/tour.mp4");
+		PropertyMediaEntity mPano = new PropertyMediaEntity();
+		mPano.setPropertyId(p1Id);
+		mPano.setMediaType(PropertyMediaType.PANORAMA_360);
+		mPano.setCdnUrl("http://localhost:8080/media/pano.jpg");
 
 		when(propRepo.findByPublishedTrue(Pageable.unpaged())).thenReturn(new PageImpl<>(List.of(p1)));
 		when(unitRepo.findByPropertyIdInAndActiveTrueOrderByUnitTypeAscNameAsc(eq(List.of(p1Id))))
 				.thenReturn(List.of(uVilla));
 		when(mediaRepo.findByPropertyIdInOrderByHeroDescDisplayOrderAscCreatedAtAsc(eq(List.of(p1Id))))
-				.thenReturn(List.of(m1));
+				.thenReturn(List.of(m1, mVid, mPano));
 
 		PropertySearchService svc = new PropertySearchService(
 				propRepo, unitRepo, mediaRepo, mealRepo, overrideRepo, null, pricingSvc);
@@ -262,7 +302,15 @@ class DevVerticalSliceSupportTest {
 					null, null, null, Pageable.unpaged());
 			assertThat(res.getContent()).hasSize(1);
 			assertThat(res.getContent().get(0).previewMediaUrls()).containsExactly("http://localhost:8080/media/1.jpg");
+			assertThat(res.getContent().get(0).videoUrl()).isEqualTo("http://localhost:8080/media/tour.mp4");
+			assertThat(res.getContent().get(0).hasPanorama360()).isTrue();
 		}
+		when(mediaRepo.findByPropertyIdInOrderByHeroDescDisplayOrderAscCreatedAtAsc(eq(List.of(p1Id))))
+				.thenReturn(List.of(mPano));
+		var panoOnlyRes = svc.search(null, null, null, 2, 0, 0, null, null, null, null, null, "priceAsc",
+				null, null, null, Pageable.unpaged());
+		assertThat(panoOnlyRes.getContent().get(0).heroImageUrl()).isEqualTo("http://localhost:8080/media/pano.jpg");
+		assertThat(panoOnlyRes.getContent().get(0).previewMediaUrls()).containsExactly("http://localhost:8080/media/pano.jpg");
 		assertThat(svc.search(null, null, null, 2, 0, 0, null, null, null, null, "riverside", "capacity",
 				null, null, null, Pageable.unpaged()).getContent()).isEmpty();
 

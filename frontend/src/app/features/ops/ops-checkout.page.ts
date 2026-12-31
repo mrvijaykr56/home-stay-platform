@@ -87,10 +87,10 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
             <label for="ops-damage-notes" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Turnover / Damage Notes</label>
             <textarea id="ops-damage-notes" rows="2" [(ngModel)]="form.damageNotes" name="damageNotes" class="luxury-input mt-1 w-full px-3 py-1.5 text-sm"></textarea>
           </div>
-          <div>
-            <label for="ops-insp-photo" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Inspection Photo (Offline Queue Supported)</label>
-            <input id="ops-insp-photo" type="file" accept="image/*" (change)="onPhotoSelected($event)" class="mt-1 block w-full text-xs text-[#57534E]" />
-            <button mat-stroked-button type="button" (click)="uploadPhoto()" [disabled]="!photoFile()" class="mt-2 !rounded-full">
+          <div class="rounded-xl border border-dashed border-[#D6CDC0] bg-[#FAF8F5] p-3.5">
+            <label for="ops-insp-photo" class="luxury-label">Inspection Photo (Offline Queue Supported)</label>
+            <input id="ops-insp-photo" type="file" accept="image/*" (change)="onPhotoSelected($event)" class="mt-1.5 block w-full text-xs text-[#57534E]" />
+            <button mat-stroked-button type="button" (click)="uploadPhoto()" [disabled]="!photoFile()" class="mt-2.5 !rounded-full">
               Upload Inspection Photo
             </button>
           </div>
@@ -101,7 +101,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
             type="submit"
             [disabled]="busy()"
             data-testid="ops-mark-checkout-btn"
-            class="w-full !rounded-full"
+            class="min-h-11 w-full !rounded-full"
           >
             Complete Checkout Inspection
           </button>

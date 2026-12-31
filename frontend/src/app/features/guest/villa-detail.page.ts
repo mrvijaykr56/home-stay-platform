@@ -27,12 +27,14 @@ import {
   addDaysLocal,
   extractMountainMetadata,
   formatInr,
+  normalizeMediaUrl,
   parseProblemError,
   roundInr,
   todayLocalIso,
 } from '@homestay/shared-models';
 import { Subject, catchError, debounceTime, merge, of, switchMap } from 'rxjs';
 import { LightboxModalComponent } from './components/lightbox-modal.component';
+import { PanoramaViewerComponent } from './components/panorama-viewer.component';
 import { QuoteSummaryComponent } from './quote-summary.component';
 import { SeoJsonLdService } from './seo-jsonld.service';
 
@@ -47,6 +49,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
     InrCurrencyPipe,
     QuoteSummaryComponent,
     LightboxModalComponent,
+    PanoramaViewerComponent,
   ],
   template: `
     <div class="mx-auto max-w-6xl px-4 py-8 pb-32 sm:px-6 lg:pb-16">
@@ -138,44 +141,120 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
 
           @if (d.media.length > 0) {
             <div class="relative mt-6">
-              <div
-                class="grid gap-3"
-                [class.sm:grid-cols-4]="d.media.length >= 5"
-                [class.sm:grid-rows-2]="d.media.length >= 3"
-                [class.sm:grid-cols-3]="d.media.length >= 2 && d.media.length <= 4"
-              >
-                @for (item of d.media.slice(0, 5); track item.id; let idx = $index) {
+              @if (videoMedia().length > 0 || panoramaMedia().length > 0) {
+                <div class="mb-3 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    (click)="openLightbox(idx)"
-                    [attr.aria-label]="'Open photo ' + (idx + 1) + ' of ' + d.property.name"
-                    class="group relative block w-full overflow-hidden rounded-2xl bg-[#F2ECE4] text-left focus:outline-none focus:ring-2 focus:ring-[#1F3A32]"
-                    [class.sm:col-span-2]="idx === 0 && d.media.length >= 2"
-                    [class.sm:row-span-2]="idx === 0 && d.media.length >= 3"
-                    [class.h-64]="idx === 0 || d.media.length === 2"
-                    [class.sm:h-[380px]]="(idx === 0 && d.media.length >= 3) || d.media.length === 2"
-                    [class.h-44]="idx > 0 && d.media.length >= 3"
-                    [class.sm:h-[184px]]="idx > 0 && d.media.length >= 3"
+                    (click)="setGalleryMode('photos')"
+                    data-testid="pdp-mode-photos-btn"
+                    class="rounded-full border px-3.5 py-1.5 text-xs font-semibold transition"
+                    [class.border-[#1F3A32]]="galleryMode() === 'photos'"
+                    [class.bg-[#1F3A32]]="galleryMode() === 'photos'"
+                    [class.text-[#FAF8F5]]="galleryMode() === 'photos'"
+                    [class.border-[#E7E0D6]]="galleryMode() !== 'photos'"
+                    [class.bg-white]="galleryMode() !== 'photos'"
+                    [class.text-[#1C1917]]="galleryMode() !== 'photos'"
                   >
-                    <img
-                      [ngSrc]="item.cdnUrl"
-                      [alt]="item.caption || d.property.name"
-                      fill
-                      [sizes]="idx === 0 ? '(max-width: 640px) 100vw, 50vw' : '(max-width: 640px) 50vw, 25vw'"
-                      [priority]="idx === 0"
-                      class="object-cover transition duration-500 group-hover:scale-[1.03]"
-                    />
+                    Photos ({{ bentoImages().length }})
                   </button>
-                }
-              </div>
+                  @if (videoMedia().length > 0) {
+                    <button
+                      type="button"
+                      (click)="setGalleryMode('video')"
+                      data-testid="pdp-mode-video-btn"
+                      class="rounded-full border px-3.5 py-1.5 text-xs font-semibold transition"
+                      [class.border-[#1F3A32]]="galleryMode() === 'video'"
+                      [class.bg-[#1F3A32]]="galleryMode() === 'video'"
+                      [class.text-[#FAF8F5]]="galleryMode() === 'video'"
+                      [class.border-[#E7E0D6]]="galleryMode() !== 'video'"
+                      [class.bg-white]="galleryMode() !== 'video'"
+                      [class.text-[#1C1917]]="galleryMode() !== 'video'"
+                    >
+                      ▶ Video Tour ({{ videoMedia().length }})
+                    </button>
+                  }
+                  @if (panoramaMedia().length > 0) {
+                    <button
+                      type="button"
+                      (click)="setGalleryMode('360')"
+                      data-testid="pdp-mode-360-btn"
+                      class="rounded-full border px-3.5 py-1.5 text-xs font-semibold transition"
+                      [class.border-[#1F3A32]]="galleryMode() === '360'"
+                      [class.bg-[#1F3A32]]="galleryMode() === '360'"
+                      [class.text-[#FAF8F5]]="galleryMode() === '360'"
+                      [class.border-[#E7E0D6]]="galleryMode() !== '360'"
+                      [class.bg-white]="galleryMode() !== '360'"
+                      [class.text-[#1C1917]]="galleryMode() !== '360'"
+                    >
+                      360° Virtual Tour
+                    </button>
+                  }
+                </div>
+              }
+
+              @if (galleryMode() === 'video' && activeVideo(); as vid) {
+                <div class="relative h-[320px] overflow-hidden rounded-2xl bg-[#1C1917] sm:h-[440px]" data-testid="pdp-video-stage">
+                  <video
+                    [src]="safeMediaUrl(vid.cdnUrl)"
+                    [poster]="heroPosterUrl() || ''"
+                    controls
+                    autoplay
+                    muted
+                    loop
+                    playsinline
+                    preload="metadata"
+                    class="h-full w-full object-cover"
+                  ></video>
+                </div>
+              } @else if (galleryMode() === '360' && activePanorama(); as pano) {
+                <div class="relative h-[320px] overflow-hidden rounded-2xl bg-[#1C1917] sm:h-[440px]" data-testid="pdp-360-stage">
+                  <app-panorama-viewer
+                    [imageUrl]="safeMediaUrl(pano.cdnUrl)"
+                    [caption]="pano.caption || d.property.name"
+                    class="block h-full w-full"
+                  />
+                </div>
+              } @else {
+                <div
+                  class="grid gap-3"
+                  [class.sm:grid-cols-4]="bentoImages().length >= 5"
+                  [class.sm:grid-rows-2]="bentoImages().length >= 3"
+                  [class.sm:grid-cols-3]="bentoImages().length >= 2 && bentoImages().length <= 4"
+                >
+                  @for (item of bentoImages().slice(0, 5); track item.id; let idx = $index) {
+                    <button
+                      type="button"
+                      (click)="openLightboxById(item.id)"
+                      [attr.aria-label]="'Open photo ' + (idx + 1) + ' of ' + d.property.name"
+                      class="group relative block w-full overflow-hidden rounded-2xl bg-[#F2ECE4] text-left focus:outline-none focus:ring-2 focus:ring-[#1F3A32]"
+                      [class.sm:col-span-2]="idx === 0 && bentoImages().length >= 2"
+                      [class.sm:row-span-2]="idx === 0 && bentoImages().length >= 3"
+                      [class.h-64]="idx === 0 || bentoImages().length === 2"
+                      [class.sm:h-[380px]]="(idx === 0 && bentoImages().length >= 3) || bentoImages().length === 2"
+                      [class.h-44]="idx > 0 && bentoImages().length >= 3"
+                      [class.sm:h-[184px]]="idx > 0 && bentoImages().length >= 3"
+                    >
+                      <img
+                        [ngSrc]="safeMediaUrl(item.cdnUrl)"
+                        [alt]="item.caption || d.property.name"
+                        width="1200"
+                        height="900"
+                        [sizes]="idx === 0 ? '(max-width: 640px) 100vw, 50vw' : '(max-width: 640px) 50vw, 25vw'"
+                        [priority]="idx === 0"
+                        class="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
+                      />
+                    </button>
+                  }
+                </div>
+              }
 
               <button
                 type="button"
                 (click)="openLightbox(0)"
                 data-testid="pdp-view-all-photos-btn"
-                class="absolute bottom-4 right-4 rounded-full border border-white/40 bg-[#FAF8F5]/90 px-4 py-2 text-xs font-semibold text-[#1C1917] shadow-md backdrop-blur-md transition hover:bg-white"
+                class="absolute bottom-4 right-4 z-10 rounded-full border border-white/40 bg-[#FAF8F5]/90 px-4 py-2 text-xs font-semibold text-[#1C1917] shadow-md backdrop-blur-md transition hover:bg-white"
               >
-                View All {{ d.media.length }} Photos
+                View All {{ d.media.length }} Media
               </button>
             </div>
           }
@@ -678,8 +757,27 @@ export class VillaDetailPageComponent {
   readonly submitting = signal(false);
   readonly lightboxOpen = signal(false);
   readonly lightboxIndex = signal(0);
+  readonly galleryMode = signal<'photos' | 'video' | '360'>('photos');
   readonly rulesExpanded = signal(false);
   private readonly savedIds = signal<Set<string>>(this.readSavedIds());
+
+  readonly bentoImages = computed(() => {
+    const all = this.detail()?.media ?? [];
+    const photos = all.filter((m) => (m.mediaType ?? 'IMAGE') === 'IMAGE');
+    return photos.length > 0 ? photos : all.filter((m) => m.mediaType !== 'VIDEO');
+  });
+  readonly videoMedia = computed(() =>
+    (this.detail()?.media ?? []).filter((m) => m.mediaType === 'VIDEO'),
+  );
+  readonly panoramaMedia = computed(() =>
+    (this.detail()?.media ?? []).filter((m) => m.mediaType === 'PANORAMA_360'),
+  );
+  readonly activeVideo = computed(() => this.videoMedia()[0] ?? null);
+  readonly activePanorama = computed(() => this.panoramaMedia()[0] ?? null);
+  readonly heroPosterUrl = computed(() => {
+    const first = this.bentoImages()[0];
+    return first ? normalizeMediaUrl(first.cdnUrl) : null;
+  });
 
   readonly mountain = computed(() => extractMountainMetadata(this.detail()?.property));
 
@@ -775,6 +873,7 @@ export class VillaDetailPageComponent {
 
   checkIn = '';
   checkOut = '';
+  readonly safeMediaUrl = normalizeMediaUrl;
   adults = 2;
   children = 0;
   pets = 0;
@@ -804,6 +903,12 @@ export class VillaDetailPageComponent {
     this.children = Number(q.get('children') ?? 0) || 0;
     this.pets = Number(q.get('pets') ?? 0) || 0;
     this.vegAdults = this.adults;
+    const requestedMedia = q.get('media');
+    if (requestedMedia === '360') {
+      this.galleryMode.set('360');
+    } else if (requestedMedia === 'video') {
+      this.galleryMode.set('video');
+    }
 
     merge(
       this.immediateDetail$,
@@ -901,6 +1006,16 @@ export class VillaDetailPageComponent {
   openLightbox(index: number): void {
     this.lightboxIndex.set(index);
     this.lightboxOpen.set(true);
+  }
+
+  openLightboxById(mediaId: string): void {
+    const all = this.detail()?.media ?? [];
+    const idx = all.findIndex((m) => m.id === mediaId);
+    this.openLightbox(idx >= 0 ? idx : 0);
+  }
+
+  setGalleryMode(mode: 'photos' | 'video' | '360'): void {
+    this.galleryMode.set(mode);
   }
 
   shareVilla(): void {
@@ -1046,10 +1161,13 @@ export class VillaDetailPageComponent {
       description: `${data.property.name} in ${data.property.city}, ${data.property.state}`,
       city: data.property.city,
       state: data.property.state,
-      address: data.property.address,
-      url: `https://havenandhearth.in/villa/${encodeURIComponent(data.property.slug)}`,
-      images: data.media.map((m) => m.cdnUrl),
-    });
+        address: data.property.address,
+        url: `https://havenandhearth.in/villa/${encodeURIComponent(data.property.slug)}`,
+        images: data.media
+          .filter((m) => m.mediaType !== 'VIDEO')
+          .map((m) => normalizeMediaUrl(m.cdnUrl))
+          .filter((u) => u.length > 0),
+      });
     const current = this.selectedUnitId();
     const stillValid =
       current && data.units.some((u) => u.id === current && this.isUnitAvailable(u.id));

@@ -12,15 +12,14 @@ import com.homestay.common.auth.UserRepository;
 import com.homestay.common.auth.UserRole;
 import com.homestay.common.config.AuthProperties;
 import com.homestay.common.security.JwtTokenProvider;
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.Date;
+import java.util.Base64;
+import java.util.Map;
 import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +33,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 @Import(TestcontainersConfiguration.class)
 @ActiveProfiles("test")
@@ -84,6 +85,7 @@ class OwaspSecurityHardeningIT {
 				.andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
 				.andExpect(header().string("Permissions-Policy", org.hamcrest.Matchers.containsString("camera=()")))
 				.andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("frame-ancestors 'none'")))
+				.andExpect(header().string("Cross-Origin-Resource-Policy", "same-origin"))
 				.andExpect(header().string("X-Request-Id", "owasp-req-123"))
 				.andReturn();
 
@@ -111,24 +113,27 @@ class OwaspSecurityHardeningIT {
 
 		// JWT includes iss and jti claims, and tampered issuer is rejected
 		String token = jwtTokenProvider.generateAccessToken(owner);
-		Claims parsed = Jwts.parser()
-				.verifyWith(Keys.hmacShaKeyFor(authProperties.getJwtSecret().getBytes(StandardCharsets.UTF_8)))
-				.build()
-				.parseSignedClaims(token)
-				.getPayload();
-		assertThat(parsed.getIssuer()).isEqualTo("homestay-platform");
-		assertThat(parsed.getId()).isNotBlank();
+		String[] parts = token.split("\\.");
+		assertThat(parts).hasSize(3);
+		ObjectMapper mapper = new ObjectMapper();
+		Map<String, Object> claims = mapper.readValue(
+				Base64.getUrlDecoder().decode(parts[1]), new TypeReference<>() {});
+		assertThat(claims.get("iss")).isEqualTo("homestay-platform");
+		assertThat(String.valueOf(claims.get("jti"))).isNotBlank();
 
-		String foreignIssuerJwt = Jwts.builder()
-				.subject(owner.getId().toString())
-				.issuer("untrusted-foreign-issuer")
-				.id(UUID.randomUUID().toString())
-				.claim("role", "OWNER")
-				.claim("type", "access")
-				.issuedAt(Date.from(Instant.now()))
-				.expiration(Date.from(Instant.now().plus(10, ChronoUnit.MINUTES)))
-				.signWith(Keys.hmacShaKeyFor(authProperties.getJwtSecret().getBytes(StandardCharsets.UTF_8)))
-				.compact();
+		String foreignHeader = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString("{\"alg\":\"HS256\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
+		String foreignPayload = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString(("{\"sub\":\"" + owner.getId()
+						+ "\",\"iss\":\"untrusted-foreign-issuer\",\"jti\":\"" + UUID.randomUUID()
+						+ "\",\"role\":\"OWNER\",\"type\":\"access\",\"iat\":" + Instant.now().getEpochSecond()
+						+ ",\"exp\":" + (Instant.now().getEpochSecond() + 600) + "}")
+						.getBytes(StandardCharsets.UTF_8));
+		Mac mac = Mac.getInstance("HmacSHA256");
+		mac.init(new SecretKeySpec(authProperties.getJwtSecret().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+		String foreignSig = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString(mac.doFinal((foreignHeader + "." + foreignPayload).getBytes(StandardCharsets.UTF_8)));
+		String foreignIssuerJwt = foreignHeader + "." + foreignPayload + "." + foreignSig;
 		mockMvc.perform(get("/api/v1/owner/dashboard")
 						.header(HttpHeaders.AUTHORIZATION, "Bearer " + foreignIssuerJwt))
 				.andExpect(status().isUnauthorized());

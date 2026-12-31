@@ -7,9 +7,11 @@ import {
   AUTH_LOGIN_ROUTE,
   AuthStateService,
   authGuard,
+  authGuardTo,
   authInterceptor,
   defaultLandingRouteForRole,
   roleGuard,
+  sanitizeReturnUrl,
 } from './auth.service';
 import {
   addDaysLocal,
@@ -17,6 +19,7 @@ import {
   formatInr,
   formatLocalDate,
   formatLocalMonth,
+  normalizeMediaUrl,
   parseLocalDate,
   roundInr,
   sumInr,
@@ -195,6 +198,13 @@ describe('AuthStateService, formatters & ProblemDetail', () => {
     expect(router.serializeUrl(unauthResult as ReturnType<Router['createUrlTree']>)).toBe(
       '/login?returnUrl=%2Fowner%2Fdashboard',
     );
+    const partnerUnauthResult = TestBed.runInInjectionContext(() =>
+      authGuardTo('/partner/login')({ path: 'owner' }, segments),
+    );
+    expect(router.serializeUrl(partnerUnauthResult as ReturnType<Router['createUrlTree']>)).toBe(
+      '/partner/login?returnUrl=%2Fowner%2Fdashboard',
+    );
+    expect(sanitizeReturnUrl('/partner/login?returnUrl=/owner')).toBeNull();
 
     auth.setSession({
       accessToken: 'guest-jwt',
@@ -278,5 +288,19 @@ describe('AuthStateService, formatters & ProblemDetail', () => {
     const parsed404 = parseProblemError(err404Html, 'Requested estate could not be found.');
     expect(parsed404.message).toBe('Requested estate could not be found.');
     expect(parsed404.message).not.toContain('Http failure response');
+  });
+
+  it('normalizes local backend media URLs to same-origin paths and blocks unsafe schemes (ISS-077)', () => {
+    expect(normalizeMediaUrl('http://localhost:8080/media/properties/p1/hero.jpg')).toBe(
+      '/media/properties/p1/hero.jpg',
+    );
+    expect(normalizeMediaUrl('http://127.0.0.1:8080/media/properties/p1/hero.jpg')).toBe(
+      '/media/properties/p1/hero.jpg',
+    );
+    expect(normalizeMediaUrl('/media/properties/p1/hero.jpg')).toBe('/media/properties/p1/hero.jpg');
+    expect(normalizeMediaUrl('https://cdn.example.com/a.jpg')).toBe('https://cdn.example.com/a.jpg');
+    expect(normalizeMediaUrl('javascript:alert(1)')).toBe('');
+    expect(normalizeMediaUrl('//evil.com/x.jpg')).toBe('');
+    expect(normalizeMediaUrl(null)).toBe('');
   });
 });

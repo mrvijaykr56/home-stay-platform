@@ -19,6 +19,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Types;
 import java.time.LocalDate;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,9 +29,15 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 class CommonPersistenceAndExceptionTest {
 
@@ -132,5 +139,23 @@ class CommonPersistenceAndExceptionTest {
 				.isEqualTo(HttpStatus.FORBIDDEN);
 		assertThat(handler.handleDataIntegrity(new DataIntegrityViolationException("dup"), req).getStatusCode())
 				.isEqualTo(HttpStatus.CONFLICT);
+	}
+
+	@Test
+	void globalExceptionHandlerMapsTomcatInvalidParameterTo400_ISS075() throws Exception {
+		MockMvc mvc = MockMvcBuilders.standaloneSetup(new ThrowingParamProbeController())
+				.setControllerAdvice(new GlobalExceptionHandler())
+				.build();
+		mvc.perform(MockMvcRequestBuilders.get("/probe/invalid-param"))
+				.andExpect(MockMvcResultMatchers.status().isBadRequest())
+				.andExpect(MockMvcResultMatchers.jsonPath("$.code").value("MALFORMED_REQUEST"));
+	}
+
+	@RestController
+	private static final class ThrowingParamProbeController {
+		@GetMapping("/probe/invalid-param")
+		String fail() {
+			throw new InvalidParameterException("Invalid chunk starting at byte [16] with a value of [=] ignored");
+		}
 	}
 }

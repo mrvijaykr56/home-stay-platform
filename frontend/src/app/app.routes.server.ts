@@ -7,6 +7,7 @@ export const serverRoutes: ServerRoute[] = [
   { path: 'checkout/:holdId', renderMode: RenderMode.Client },
   { path: 'bookings/:code', renderMode: RenderMode.Client },
   { path: 'login', renderMode: RenderMode.Client },
+  { path: 'partner/login', renderMode: RenderMode.Client },
   { path: 'unauthorized', renderMode: RenderMode.Client },
   { path: 'owner', renderMode: RenderMode.Client },
   { path: 'owner/**', renderMode: RenderMode.Client },

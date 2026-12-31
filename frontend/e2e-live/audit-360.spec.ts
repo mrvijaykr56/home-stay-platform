@@ -127,9 +127,15 @@ function attachStrictMonitor(page: Page, projectName: string): StrictMonitor {
   });
   page.on('requestfailed', (req) => {
     const reason = req.failure()?.errorText ?? 'unknown';
+    const isMediaStreamAbort = req.resourceType() === 'media' || /\.(mp4|webm)(\?|$)/i.test(req.url());
     const isBenignAbort =
       (reason === 'net::ERR_ABORTED' || /cancelled|aborted/i.test(reason)) &&
-      (req.url().includes('/api/v1/properties') || req.url().includes('/api/v1/bookings/quote'));
+      (isMediaStreamAbort ||
+        req.url().includes('/api/v1/properties') ||
+        req.url().includes('/api/v1/bookings/quote') ||
+        req.url().includes('/api/v1/owner/calendar') ||
+        req.url().includes('/api/v1/owner/payouts') ||
+        req.url().includes('/api/v1/admin/finance/'));
     if (!isBenignAbort) {
       errors.push(`[${projectName}] requestfailed: ${req.method()} ${req.url()} -> ${reason}`);
     }
@@ -228,9 +234,25 @@ test.describe('360-Degree Audit: Cross-Browser, Viewport, A11y, Web Vitals, Secu
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['x-frame-options']).toBe('DENY');
     expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(headers['cross-origin-embedder-policy']).toBe('credentialless');
+    expect(headers['cross-origin-opener-policy']).toBe('same-origin');
     expect(headers['permissions-policy']).toContain('camera=()');
-    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
-    expect(headers['content-security-policy']).toContain("object-src 'none'");
+    const csp = headers['content-security-policy'] ?? '';
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("'nonce-");
+    expect(csp).not.toContain("'unsafe-inline'");
+    expect(csp).not.toContain("'unsafe-hashes'");
+    expect(csp).not.toMatch(/img-src[^;]*\shttps:/);
+
+    const preloadHrefs = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('link[rel="preload"][as="image"]')).map((el) =>
+        el.getAttribute('href') ?? '',
+      ),
+    );
+    for (const href of preloadHrefs) {
+      expect(href.startsWith('/')).toBe(true);
+    }
 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await assertResponsiveAndImages(page, `${project}:home`);
@@ -268,16 +290,21 @@ test.describe('360-Degree Audit: Cross-Browser, Viewport, A11y, Web Vitals, Secu
     await expect(lightbox).toHaveAttribute('aria-modal', 'true');
     await assertAxeWcagClean(page, `${project}:pdp-lightbox`);
     await page.keyboard.press('ArrowRight');
-    await expect(lightbox).toContainText('2 / 5');
+    await expect(lightbox).toContainText(/\b2 \/ \d+/);
     await page.keyboard.press('ArrowLeft');
-    await expect(lightbox).toContainText('1 / 5');
+    await expect(lightbox).toContainText(/\b1 \/ \d+/);
     await page.keyboard.press('Escape');
     await expect(lightbox).toBeHidden();
 
-    // 4. Login (/login) Axe + Responsive check
+    // 4. Guest Login (/login) & Partner Login (/partner/login) Axe + Responsive check
     await page.goto(`${WEB_BASE}/login`, { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('login-tab-password')).toHaveCount(0);
     await assertResponsiveAndImages(page, `${project}:login`);
     await assertAxeWcagClean(page, `${project}:login`);
+
+    await page.goto(`${WEB_BASE}/partner/login`, { waitUntil: 'networkidle' });
+    await assertResponsiveAndImages(page, `${project}:partner-login`);
+    await assertAxeWcagClean(page, `${project}:partner-login`);
 
     monitor.assertClean('public-360');
   });
@@ -384,7 +411,7 @@ test.describe('360-Degree Audit: Cross-Browser, Viewport, A11y, Web Vitals, Secu
       const ownerPage = await ownerCtx.newPage();
       const ownerMonitor = attachStrictMonitor(ownerPage, `${project}-owner`);
       try {
-        await ownerPage.goto(`${WEB_BASE}/login`, { waitUntil: 'networkidle' });
+        await ownerPage.goto(`${WEB_BASE}/partner/login`, { waitUntil: 'networkidle' });
         await ownerPage.getByTestId('login-tab-password').click();
         await ownerPage.getByTestId('login-email-input').fill('owner.mukteshwar@homestay.local');
         await ownerPage.getByTestId('login-password-input').fill(ADMIN_PASSWORD);
@@ -414,7 +441,8 @@ test.describe('360-Degree Audit: Cross-Browser, Viewport, A11y, Web Vitals, Secu
       const opsPage = await opsCtx.newPage();
       const opsMonitor = attachStrictMonitor(opsPage, `${project}-ops`);
       try {
-        await opsPage.goto(`${WEB_BASE}/login`, { waitUntil: 'networkidle' });
+        await opsPage.goto(`${WEB_BASE}/partner/login`, { waitUntil: 'networkidle' });
+        await opsPage.getByTestId('login-tab-otp').click();
         await opsPage.getByTestId('login-phone-input').fill(caretakerPhone);
         await opsPage.getByTestId('login-otp-submit').click();
         await expect(opsPage.getByTestId('login-otp-input')).toBeVisible();
@@ -452,7 +480,7 @@ test.describe('360-Degree Audit: Cross-Browser, Viewport, A11y, Web Vitals, Secu
       const adminPage = await adminCtx.newPage();
       const adminMonitor = attachStrictMonitor(adminPage, `${project}-admin`);
       try {
-        await adminPage.goto(`${WEB_BASE}/login`, { waitUntil: 'networkidle' });
+        await adminPage.goto(`${WEB_BASE}/partner/login`, { waitUntil: 'networkidle' });
         await adminPage.getByTestId('login-tab-password').click();
         await adminPage.getByTestId('login-email-input').fill(ADMIN_EMAIL);
         await adminPage.getByTestId('login-password-input').fill(ADMIN_PASSWORD);

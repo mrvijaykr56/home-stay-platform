@@ -29,7 +29,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.UUID;
 import javax.crypto.Mac;
@@ -489,7 +489,7 @@ class FullEndpointAndInvariantsIT {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[?(@.bookingCode=='%s')]".formatted(bookingCode)).isNotEmpty());
 
-		String currentMonth = YearMonth.now(ZoneOffset.UTC).toString();
+		String currentMonth = YearMonth.now(ZoneId.of("Asia/Kolkata")).toString();
 		mockMvc.perform(get("/api/v1/admin/finance/ledger")
 						.param("month", currentMonth)
 						.param("status", "PENDING")

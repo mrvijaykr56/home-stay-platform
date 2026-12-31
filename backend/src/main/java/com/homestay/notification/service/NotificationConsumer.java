@@ -1,5 +1,6 @@
 package com.homestay.notification.service;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -44,7 +45,17 @@ public class NotificationConsumer {
 	@RabbitListener(queues = RabbitMqTopologyConfig.QUEUE_EMAIL)
 	public void onEmailEvent(String rawMessage) {
 		ParsedEvent parsed = parse(rawMessage);
+		if (!claimDeduplication(emailDedupId(parsed.outboxId()), parsed.eventType())) {
+			return;
+		}
 		deliveryService.sendEmail(parsed.eventType(), parsed.payload());
+	}
+
+	private static UUID emailDedupId(UUID outboxId) {
+		if (outboxId == null) {
+			return null;
+		}
+		return UUID.nameUUIDFromBytes(("EMAIL:" + outboxId).getBytes(StandardCharsets.UTF_8));
 	}
 
 	private boolean claimDeduplication(UUID outboxId, String eventType) {

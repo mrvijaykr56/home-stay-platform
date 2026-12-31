@@ -3,9 +3,6 @@ import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { MatTabsModule } from '@angular/material/tabs';
 import {
   CouponDto,
@@ -14,10 +11,12 @@ import {
   MealPlanDto,
   PropertyDto,
   PropertyMediaDto,
+  PropertyMediaType,
   ToastService,
   UnitDto,
   UnitType,
   addDaysLocal,
+  normalizeMediaUrl,
   parseProblemError,
   todayLocalIso,
 } from '@homestay/shared-models';
@@ -31,9 +30,6 @@ import { AdminApiService } from './admin-api.service';
     MatButtonModule,
     MatCardModule,
     MatCheckboxModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatSelectModule,
     MatTabsModule,
     InrCurrencyPipe,
   ],
@@ -74,51 +70,53 @@ import { AdminApiService } from './admin-api.service';
                     <button mat-stroked-button type="button" (click)="cancelEditProperty()" class="!rounded-full">New Property</button>
                   }
                 </div>
-                <form (ngSubmit)="saveProperty()" class="mt-4 grid gap-3">
-                  <mat-form-field appearance="outline">
-                    <mat-label>Owner UUID</mat-label>
-                    <input matInput name="ownerId" [(ngModel)]="propForm.ownerId" required data-testid="prop-owner-id" />
-                  </mat-form-field>
-                  <mat-form-field appearance="outline">
-                    <mat-label>Property Name</mat-label>
-                    <input matInput name="propName" [(ngModel)]="propForm.name" required data-testid="prop-name" />
-                  </mat-form-field>
-                  <mat-form-field appearance="outline">
-                    <mat-label>SEO Slug</mat-label>
-                    <input matInput name="propSlug" [(ngModel)]="propForm.slug" required data-testid="prop-slug" />
-                  </mat-form-field>
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <mat-form-field appearance="outline">
-                      <mat-label>City</mat-label>
-                      <input matInput name="propCity" [(ngModel)]="propForm.city" required />
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>State</mat-label>
-                      <input matInput name="propState" [(ngModel)]="propForm.state" required />
-                    </mat-form-field>
+                <form (ngSubmit)="saveProperty()" class="mt-4 grid gap-3.5">
+                  <div>
+                    <label for="prop-owner-id" class="luxury-label">Owner UUID</label>
+                    <input id="prop-owner-id" name="ownerId" [(ngModel)]="propForm.ownerId" required data-testid="prop-owner-id" class="luxury-input font-mono mt-1 w-full px-3 py-2 text-sm" />
                   </div>
-                  <mat-form-field appearance="outline">
-                    <mat-label>Address</mat-label>
-                    <input matInput name="propAddress" [(ngModel)]="propForm.address" required />
-                  </mat-form-field>
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <mat-form-field appearance="outline">
-                      <mat-label>Commission %</mat-label>
-                      <input matInput type="number" name="commissionPct" [(ngModel)]="propForm.commissionPct" />
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>Security Deposit (₹)</mat-label>
-                      <input matInput type="number" name="deposit" [(ngModel)]="propForm.securityDepositDefault" />
-                    </mat-form-field>
+                  <div>
+                    <label for="prop-name" class="luxury-label">Property Name</label>
+                    <input id="prop-name" name="propName" [(ngModel)]="propForm.name" required data-testid="prop-name" class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
                   </div>
-                  <mat-checkbox name="gstRegistered" [(ngModel)]="propForm.gstRegistered">
-                    Owner GST Registered (Section 52)
-                  </mat-checkbox>
+                  <div>
+                    <label for="prop-slug" class="luxury-label">SEO Slug</label>
+                    <input id="prop-slug" name="propSlug" [(ngModel)]="propForm.slug" required data-testid="prop-slug" class="luxury-input font-mono mt-1 w-full px-3 py-2 text-sm" />
+                  </div>
+                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label for="prop-city" class="luxury-label">City</label>
+                      <input id="prop-city" name="propCity" [(ngModel)]="propForm.city" required class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="prop-state" class="luxury-label">State</label>
+                      <input id="prop-state" name="propState" [(ngModel)]="propForm.state" required class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                  </div>
+                  <div>
+                    <label for="prop-address" class="luxury-label">Address</label>
+                    <input id="prop-address" name="propAddress" [(ngModel)]="propForm.address" required class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
+                  </div>
+                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label for="prop-commission" class="luxury-label">Commission %</label>
+                      <input id="prop-commission" type="number" name="commissionPct" [(ngModel)]="propForm.commissionPct" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="prop-deposit" class="luxury-label">Security Deposit (₹)</label>
+                      <input id="prop-deposit" type="number" name="deposit" [(ngModel)]="propForm.securityDepositDefault" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                  </div>
+                  <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2">
+                    <mat-checkbox name="gstRegistered" [(ngModel)]="propForm.gstRegistered">
+                      Owner GST Registered (Section 52)
+                    </mat-checkbox>
+                  </div>
                   @if (propForm.gstRegistered) {
-                    <mat-form-field appearance="outline">
-                      <mat-label>GSTIN</mat-label>
-                      <input matInput name="gstin" [(ngModel)]="propForm.gstin" />
-                    </mat-form-field>
+                    <div>
+                      <label for="prop-gstin" class="luxury-label">GSTIN</label>
+                      <input id="prop-gstin" name="gstin" [(ngModel)]="propForm.gstin" class="luxury-input font-mono mt-1 w-full px-3 py-2 text-sm uppercase" />
+                    </div>
                   }
                   <button
                     mat-flat-button
@@ -180,51 +178,51 @@ import { AdminApiService } from './admin-api.service';
                 </div>
                 <p class="mt-1 text-xs text-[#57534E]">Selected Property: <strong class="text-[#1C1917]">{{ selectedPropertyName() || 'None' }}</strong></p>
                 <form (ngSubmit)="saveUnit()" class="mt-4 grid gap-3">
-                  <mat-form-field appearance="outline">
-                    <mat-label>Unit Type</mat-label>
-                    <mat-select name="unitType" [(ngModel)]="unitForm.unitType">
-                      <mat-option value="ENTIRE_VILLA">ENTIRE_VILLA</mat-option>
-                      <mat-option value="ROOM">ROOM</mat-option>
-                    </mat-select>
-                  </mat-form-field>
+                  <div>
+                    <label for="unit-type-select" class="luxury-label">Unit Type</label>
+                    <select id="unit-type-select" name="unitType" [(ngModel)]="unitForm.unitType" class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm">
+                      <option value="ENTIRE_VILLA">ENTIRE_VILLA</option>
+                      <option value="ROOM">ROOM</option>
+                    </select>
+                  </div>
                   @if (unitForm.unitType === 'ROOM') {
-                    <mat-form-field appearance="outline">
-                      <mat-label>Parent Entire Villa</mat-label>
-                      <mat-select name="parentUnitId" [(ngModel)]="unitForm.parentUnitId">
-                        <mat-option value="">None (Standalone Room)</mat-option>
+                    <div>
+                      <label for="unit-parent-select" class="luxury-label">Parent Entire Villa</label>
+                      <select id="unit-parent-select" name="parentUnitId" [(ngModel)]="unitForm.parentUnitId" class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm">
+                        <option value="">None (Standalone Room)</option>
                         @for (ev of entireVillaUnits(); track ev.id) {
-                          <mat-option [value]="ev.id">{{ ev.name }}</mat-option>
+                          <option [value]="ev.id">{{ ev.name }}</option>
                         }
-                      </mat-select>
-                    </mat-form-field>
+                      </select>
+                    </div>
                   }
-                  <mat-form-field appearance="outline">
-                    <mat-label>Unit Name</mat-label>
-                    <input matInput name="unitName" [(ngModel)]="unitForm.name" required />
-                  </mat-form-field>
+                  <div>
+                    <label for="unit-name-input" class="luxury-label">Unit Name</label>
+                    <input id="unit-name-input" name="unitName" [(ngModel)]="unitForm.name" required class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
+                  </div>
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <mat-form-field appearance="outline">
-                      <mat-label>Base Guests</mat-label>
-                      <input matInput type="number" name="baseGuests" [(ngModel)]="unitForm.baseGuests" />
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>Max Guests</mat-label>
-                      <input matInput type="number" name="maxGuests" [(ngModel)]="unitForm.maxGuests" />
-                    </mat-form-field>
+                    <div>
+                      <label for="unit-base-guests" class="luxury-label">Base Guests</label>
+                      <input id="unit-base-guests" type="number" name="baseGuests" [(ngModel)]="unitForm.baseGuests" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="unit-max-guests" class="luxury-label">Max Guests</label>
+                      <input id="unit-max-guests" type="number" name="maxGuests" [(ngModel)]="unitForm.maxGuests" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
                   </div>
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <mat-form-field appearance="outline">
-                      <mat-label>Weekday (₹)</mat-label>
-                      <input matInput type="number" name="weekdayPrice" [(ngModel)]="unitForm.weekdayPrice" />
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>Weekend (₹)</mat-label>
-                      <input matInput type="number" name="weekendPrice" [(ngModel)]="unitForm.weekendPrice" />
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>Extra Guest (₹)</mat-label>
-                      <input matInput type="number" name="extraGuestPrice" [(ngModel)]="unitForm.extraGuestPrice" />
-                    </mat-form-field>
+                    <div>
+                      <label for="unit-weekday-price" class="luxury-label">Weekday (₹)</label>
+                      <input id="unit-weekday-price" type="number" name="weekdayPrice" [(ngModel)]="unitForm.weekdayPrice" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="unit-weekend-price" class="luxury-label">Weekend (₹)</label>
+                      <input id="unit-weekend-price" type="number" name="weekendPrice" [(ngModel)]="unitForm.weekendPrice" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="unit-extra-price" class="luxury-label">Extra Guest (₹)</label>
+                      <input id="unit-extra-price" type="number" name="extraGuestPrice" [(ngModel)]="unitForm.extraGuestPrice" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
                   </div>
                   <button mat-flat-button color="primary" type="submit" [disabled]="!selectedPropertyId() || saving()" class="!rounded-full">
                     {{ editingUnitId() ? 'Update Unit' : 'Add Unit' }}
@@ -241,8 +239,8 @@ import { AdminApiService } from './admin-api.service';
                         </span>
                       </div>
                       <div class="flex gap-1.5">
-                        <button mat-stroked-button type="button" (click)="editUnit(u)" class="!rounded-full">Edit</button>
-                        <button mat-stroked-button type="button" (click)="toggleUnitActive(u)" class="!rounded-full">
+                        <button mat-stroked-button type="button" (click)="editUnit(u)" [disabled]="saving()" class="!rounded-full">Edit</button>
+                        <button mat-stroked-button type="button" (click)="toggleUnitActive(u)" [disabled]="saving()" class="!rounded-full">
                           {{ u.active ? 'Disable' : 'Enable' }}
                         </button>
                       </div>
@@ -258,28 +256,28 @@ import { AdminApiService } from './admin-api.service';
                     <button mat-stroked-button type="button" (click)="cancelEditMealPlan()" class="!rounded-full">New Plan</button>
                   }
                 </div>
-                <form (ngSubmit)="saveMealPlan()" class="mt-4 grid gap-3">
-                  <mat-form-field appearance="outline">
-                    <mat-label>Meal Plan Name</mat-label>
-                    <input matInput name="mealName" [(ngModel)]="mealForm.name" />
-                  </mat-form-field>
+                <form (ngSubmit)="saveMealPlan()" class="mt-4 grid gap-3.5">
+                  <div>
+                    <label for="meal-name-input" class="luxury-label">Meal Plan Name</label>
+                    <input id="meal-name-input" name="mealName" [(ngModel)]="mealForm.name" class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
+                  </div>
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <mat-form-field appearance="outline">
-                      <mat-label>Veg Adult (₹)</mat-label>
-                      <input matInput type="number" name="vegAdult" [(ngModel)]="mealForm.vegAdultPrice" />
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>Non-Veg Adult (₹)</mat-label>
-                      <input matInput type="number" name="nonVegAdult" [(ngModel)]="mealForm.nonVegAdultPrice" />
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>Jain Adult (₹)</mat-label>
-                      <input matInput type="number" name="jainAdult" [(ngModel)]="mealForm.jainAdultPrice" />
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>Child (₹)</mat-label>
-                      <input matInput type="number" name="childPrice" [(ngModel)]="mealForm.childPrice" />
-                    </mat-form-field>
+                    <div>
+                      <label for="meal-veg-adult" class="luxury-label">Veg Adult (₹)</label>
+                      <input id="meal-veg-adult" type="number" name="vegAdult" [(ngModel)]="mealForm.vegAdultPrice" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="meal-nv-adult" class="luxury-label">Non-Veg Adult (₹)</label>
+                      <input id="meal-nv-adult" type="number" name="nonVegAdult" [(ngModel)]="mealForm.nonVegAdultPrice" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="meal-jain-adult" class="luxury-label">Jain Adult (₹)</label>
+                      <input id="meal-jain-adult" type="number" name="jainAdult" [(ngModel)]="mealForm.jainAdultPrice" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="meal-child" class="luxury-label">Child (₹)</label>
+                      <input id="meal-child" type="number" name="childPrice" [(ngModel)]="mealForm.childPrice" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
                   </div>
                   <button mat-flat-button color="primary" type="submit" [disabled]="!selectedPropertyId() || saving()" class="!rounded-full">
                     {{ editingMealPlanId() ? 'Update Meal Plan' : 'Add Meal Plan' }}
@@ -293,8 +291,8 @@ import { AdminApiService } from './admin-api.service';
                         <strong>{{ mp.name }}</strong> · Veg {{ mp.vegAdultPrice | inr }} · NV {{ mp.nonVegAdultPrice | inr }} · Jain {{ mp.jainAdultPrice | inr }} · Child {{ mp.childPrice | inr }}
                       </span>
                       <div class="flex gap-1.5">
-                        <button mat-stroked-button type="button" (click)="editMealPlan(mp)" class="!rounded-full">Edit</button>
-                        <button mat-stroked-button type="button" (click)="toggleMealPlanActive(mp)" class="!rounded-full">
+                        <button mat-stroked-button type="button" (click)="editMealPlan(mp)" [disabled]="saving()" class="!rounded-full">Edit</button>
+                        <button mat-stroked-button type="button" (click)="toggleMealPlanActive(mp)" [disabled]="saving()" class="!rounded-full">
                           {{ mp.active ? 'Disable' : 'Enable' }}
                         </button>
                       </div>
@@ -302,49 +300,82 @@ import { AdminApiService } from './admin-api.service';
                   }
                 </div>
 
-                <div class="mt-6 border-t border-[#E7E0D6] pt-4">
-                  <h3 class="eyebrow-luxury text-[#9A4E2A]">Upload Public R2 Photo</h3>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/avif"
-                    (change)="onFileSelected($event)"
-                    class="mt-2 block w-full text-xs text-[#57534E]"
-                    data-testid="media-file-input"
-                  />
-                  <div class="mt-3 flex flex-wrap items-center gap-2">
+                <div class="mt-6 border-t border-[#E7E0D6] pt-5">
+                  <div class="rounded-xl border border-dashed border-[#D6CDC0] bg-[#FAF8F5] p-3.5">
+                    <h3 class="eyebrow-luxury text-[#9A4E2A]">Upload Public R2 Media (Photo, 360°, Video)</h3>
                     <input
-                      type="text"
-                      placeholder="Caption"
-                      [(ngModel)]="mediaCaption"
-                      name="mediaCaption"
-                      class="luxury-input flex-1 px-3 py-1.5 text-sm"
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm"
+                      (change)="onFileSelected($event)"
+                      class="mt-2 block w-full text-xs text-[#57534E]"
+                      data-testid="media-file-input"
                     />
-                    <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1C1917]">
-                      <input type="checkbox" [(ngModel)]="mediaHero" name="mediaHero" class="h-4 w-4 accent-[#1F3A32]" />
-                      Hero
-                    </label>
-                    <button
-                      mat-stroked-button
-                      type="button"
-                      (click)="uploadMedia()"
-                      [disabled]="!selectedPropertyId() || !selectedFile() || saving()"
-                      class="!rounded-full"
-                    >
-                      Upload
-                    </button>
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                      <select
+                        [(ngModel)]="mediaType"
+                        name="mediaType"
+                        (ngModelChange)="onMediaTypeChange($event)"
+                        aria-label="Media type"
+                        class="luxury-input bg-white px-2.5 py-1.5 text-xs"
+                        data-testid="media-type-select"
+                      >
+                        <option value="IMAGE">Gallery Photo</option>
+                        <option value="PANORAMA_360">360° Panorama</option>
+                        <option value="VIDEO">Property Video Tour</option>
+                      </select>
+                      <input
+                        type="text"
+                        placeholder="Caption"
+                        [(ngModel)]="mediaCaption"
+                        name="mediaCaption"
+                        class="luxury-input flex-1 bg-white px-3 py-1.5 text-sm"
+                      />
+                      <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1C1917]">
+                        <input
+                          type="checkbox"
+                          [(ngModel)]="mediaHero"
+                          name="mediaHero"
+                          [disabled]="mediaType !== 'IMAGE'"
+                          class="h-4 w-4 accent-[#1F3A32]"
+                        />
+                        Hero
+                      </label>
+                      <button
+                        mat-stroked-button
+                        type="button"
+                        (click)="uploadMedia()"
+                        [disabled]="!selectedPropertyId() || !selectedFile() || saving()"
+                        class="!rounded-full"
+                      >
+                        Upload
+                      </button>
+                    </div>
                   </div>
                   <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     @for (m of media(); track m.id) {
                       <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-2.5 text-xs">
-                        <img [src]="m.cdnUrl" [alt]="m.caption || 'Property image'" class="h-24 w-full rounded-lg object-cover" />
+                        @if (m.mediaType === 'VIDEO') {
+                          <video
+                            [src]="safeMediaUrl(m.cdnUrl)"
+                            controls
+                            muted
+                            playsinline
+                            preload="metadata"
+                            class="h-24 w-full rounded-lg bg-black object-cover"
+                          ></video>
+                        } @else {
+                          <img [src]="safeMediaUrl(m.cdnUrl)" [alt]="m.caption || 'Property image'" class="h-24 w-full rounded-lg object-cover" />
+                        }
                         <p class="mt-1.5 truncate font-medium text-[#1C1917]">{{ m.caption || m.r2Key }}</p>
                         <div class="mt-1.5 flex items-center justify-between gap-2">
-                          <span class="text-[10px] font-semibold text-[#9A4E2A]">{{ m.hero ? 'HERO IMAGE' : 'Order #' + m.displayOrder }}</span>
+                          <span class="text-[10px] font-semibold text-[#9A4E2A]">
+                            {{ m.hero ? 'HERO IMAGE' : (m.mediaType === 'VIDEO' ? 'VIDEO TOUR · #' + m.displayOrder : (m.mediaType === 'PANORAMA_360' ? '360° TOUR · #' + m.displayOrder : 'Order #' + m.displayOrder)) }}
+                          </span>
                           <div class="flex gap-1.5">
-                            @if (!m.hero) {
-                              <button mat-stroked-button type="button" (click)="setHeroMedia(m)" class="!rounded-full">Make Hero</button>
+                            @if (!m.hero && m.mediaType === 'IMAGE') {
+                              <button mat-stroked-button type="button" (click)="setHeroMedia(m)" [disabled]="saving()" class="!rounded-full">Make Hero</button>
                             }
-                            <button mat-stroked-button color="warn" type="button" (click)="deleteMedia(m.id)" class="!rounded-full">Delete</button>
+                            <button mat-stroked-button color="warn" type="button" (click)="deleteMedia(m.id)" [disabled]="saving()" class="!rounded-full">Delete</button>
                           </div>
                         </div>
                       </div>
@@ -364,33 +395,33 @@ import { AdminApiService } from './admin-api.service';
                     <button mat-stroked-button type="button" (click)="cancelEditCoupon()" class="!rounded-full">New Coupon</button>
                   }
                 </div>
-                <form (ngSubmit)="saveCoupon()" class="mt-4 grid gap-3">
-                  <mat-form-field appearance="outline">
-                    <mat-label>Code</mat-label>
-                    <input matInput name="couponCode" [(ngModel)]="couponForm.code" required />
-                  </mat-form-field>
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <mat-form-field appearance="outline">
-                      <mat-label>Discount Type</mat-label>
-                      <mat-select name="discountType" [(ngModel)]="couponForm.discountType">
-                        <mat-option value="PERCENTAGE">PERCENTAGE</mat-option>
-                        <mat-option value="FLAT">FLAT</mat-option>
-                      </mat-select>
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>Value</mat-label>
-                      <input matInput type="number" name="discountValue" [(ngModel)]="couponForm.discountValue" />
-                    </mat-form-field>
+                <form (ngSubmit)="saveCoupon()" class="mt-4 grid gap-3.5">
+                  <div>
+                    <label for="coupon-code-input" class="luxury-label">Code</label>
+                    <input id="coupon-code-input" name="couponCode" [(ngModel)]="couponForm.code" required class="luxury-input font-mono mt-1 w-full px-3 py-2 text-sm uppercase" />
                   </div>
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <mat-form-field appearance="outline">
-                      <mat-label>Valid From</mat-label>
-                      <input matInput type="date" name="couponValidFrom" [(ngModel)]="couponForm.validFromDate" required />
-                    </mat-form-field>
-                    <mat-form-field appearance="outline">
-                      <mat-label>Valid Until</mat-label>
-                      <input matInput type="date" name="couponValidUntil" [(ngModel)]="couponForm.validUntilDate" required />
-                    </mat-form-field>
+                    <div>
+                      <label for="coupon-discount-type" class="luxury-label">Discount Type</label>
+                      <select id="coupon-discount-type" name="discountType" [(ngModel)]="couponForm.discountType" class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm">
+                        <option value="PERCENTAGE">PERCENTAGE</option>
+                        <option value="FLAT">FLAT</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label for="coupon-discount-value" class="luxury-label">Value</label>
+                      <input id="coupon-discount-value" type="number" name="discountValue" [(ngModel)]="couponForm.discountValue" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label for="coupon-valid-from" class="luxury-label">Valid From</label>
+                      <input id="coupon-valid-from" type="date" name="couponValidFrom" [(ngModel)]="couponForm.validFromDate" required class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
+                    <div>
+                      <label for="coupon-valid-until" class="luxury-label">Valid Until</label>
+                      <input id="coupon-valid-until" type="date" name="couponValidUntil" [(ngModel)]="couponForm.validUntilDate" required class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                    </div>
                   </div>
                   <button mat-flat-button color="primary" type="submit" [disabled]="saving()" class="!rounded-full">
                     {{ editingCouponId() ? 'Update Coupon' : 'Save Coupon' }}
@@ -465,6 +496,7 @@ export class AdminPropertiesPageComponent implements OnInit {
     policies: {},
   };
 
+  mediaType: PropertyMediaType = 'IMAGE';
   mediaCaption = '';
   mediaHero = false;
   readonly activeTabIndex = signal(0);
@@ -510,6 +542,8 @@ export class AdminPropertiesPageComponent implements OnInit {
     jainAdultPrice: 1200,
     childPrice: 700,
   };
+
+  readonly safeMediaUrl = normalizeMediaUrl;
 
   couponForm: {
     code: string;
@@ -708,21 +742,34 @@ export class AdminPropertiesPageComponent implements OnInit {
     );
   }
 
+  onMediaTypeChange(type: PropertyMediaType): void {
+    if (type !== 'IMAGE') {
+      this.mediaHero = false;
+    }
+  }
+
   onFileSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
-    this.selectedFile.set(input.files?.[0] ?? null);
+    const file = input.files?.[0] ?? null;
+    this.selectedFile.set(file);
+    if (file && (file.type === 'video/mp4' || file.type === 'video/webm')) {
+      this.mediaType = 'VIDEO';
+      this.mediaHero = false;
+    }
   }
 
   uploadMedia(): void {
     const propertyId = this.selectedPropertyId();
     const file = this.selectedFile();
     if (!propertyId || !file) return;
-    const isHero = this.mediaHero || this.media().length === 0;
+    const hasHero = this.media().some((item) => item.mediaType === 'IMAGE' && item.hero);
+    const isHero = this.mediaType === 'IMAGE' && (this.mediaHero || !hasHero);
     this.runAction(
-      this.api.uploadMedia(propertyId, file, this.mediaCaption, this.media().length, isHero),
+      this.api.uploadMedia(propertyId, file, this.mediaCaption, this.media().length, isHero, this.mediaType),
       'Media uploaded.',
       () => {
         this.selectedFile.set(null);
+        this.mediaType = 'IMAGE';
         this.mediaCaption = '';
         this.mediaHero = false;
         this.selectProperty(propertyId);

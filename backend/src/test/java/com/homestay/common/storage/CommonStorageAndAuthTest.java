@@ -89,6 +89,41 @@ class CommonStorageAndAuthTest {
 		adapter.uploadPublicMedia("properties/p1/a.jpg", bytes, "image/jpeg");
 		assertThat(controller.getPublicMedia(new MockHttpServletRequest("GET", "/media/properties/p1/a.jpg"))
 				.getHeaders().getContentType()).isEqualTo(MediaType.IMAGE_JPEG);
+		adapter.uploadPublicMedia("properties/p1/tour.mp4", bytes, "video/mp4");
+		MockHttpServletRequest mp4Full = new MockHttpServletRequest("GET", "/media/properties/p1/tour.mp4");
+		ResponseEntity<byte[]> mp4FullRes = controller.getPublicMedia(mp4Full);
+		assertThat(mp4FullRes.getStatusCode()).isEqualTo(HttpStatus.OK);
+		assertThat(mp4FullRes.getHeaders().getContentType()).isEqualTo(MediaType.parseMediaType("video/mp4"));
+		assertThat(mp4FullRes.getHeaders().getFirst("Accept-Ranges")).isEqualTo("bytes");
+
+		adapter.uploadPublicMedia("properties/p1/tour.webm", bytes, "video/webm");
+		assertThat(controller.getPublicMedia(new MockHttpServletRequest("GET", "/media/properties/p1/tour.webm"))
+				.getHeaders().getContentType()).isEqualTo(MediaType.parseMediaType("video/webm"));
+
+		MockHttpServletRequest rangeStartEnd = new MockHttpServletRequest("GET", "/media/properties/p1/tour.mp4");
+		rangeStartEnd.addHeader("Range", "bytes=0-1");
+		ResponseEntity<byte[]> r1 = controller.getPublicMedia(rangeStartEnd);
+		assertThat(r1.getStatusCode()).isEqualTo(HttpStatus.PARTIAL_CONTENT);
+		assertThat(r1.getBody()).containsExactly(1, 2);
+		assertThat(r1.getHeaders().getFirst("Content-Range")).isEqualTo("bytes 0-1/4");
+
+		MockHttpServletRequest rangeOpen = new MockHttpServletRequest("GET", "/media/properties/p1/tour.mp4");
+		rangeOpen.addHeader("Range", "bytes=2-");
+		assertThat(controller.getPublicMedia(rangeOpen).getBody()).containsExactly(3, 4);
+
+		MockHttpServletRequest rangeSuffix = new MockHttpServletRequest("GET", "/media/properties/p1/tour.mp4");
+		rangeSuffix.addHeader("Range", "bytes=-2");
+		assertThat(controller.getPublicMedia(rangeSuffix).getBody()).containsExactly(3, 4);
+
+		MockHttpServletRequest rangeMulti = new MockHttpServletRequest("GET", "/media/properties/p1/tour.mp4");
+		rangeMulti.addHeader("Range", "bytes=1-2, 3-3");
+		assertThat(controller.getPublicMedia(rangeMulti).getBody()).containsExactly(2, 3);
+
+		for (String badRange : List.of("bytes=10-20", "bytes=2-1", "bytes=-0", "bytes=abc", "bytes=nodash")) {
+			MockHttpServletRequest badReq = new MockHttpServletRequest("GET", "/media/properties/p1/tour.mp4");
+			badReq.addHeader("Range", badRange);
+			assertThat(controller.getPublicMedia(badReq).getStatusCode()).isEqualTo(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE);
+		}
 
 		assertThatThrownBy(() -> controller.getPublicMedia(new MockHttpServletRequest("GET", "/media/../secret.png")))
 				.isInstanceOf(BadRequestException.class);

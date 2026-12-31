@@ -1,13 +1,35 @@
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    hikari:
+      max-lifetime: 1800000
+      leak-detection-threshold: ${DB_LEAK_DETECTION_MS:30000}
   jpa:
     show-sql: false
+  flyway:
+    validate-on-migrate: true
+  rabbitmq:
+    listener:
+      simple:
+        concurrency: 2
+        max-concurrency: 8
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 2000ms
+          multiplier: 2.0
 
 server:
   forward-headers-strategy: framework
+  shutdown: graceful
+  compression:
+    enabled: true
 
 management:
   endpoint:
     health:
+      show-details: when_authorized
       probes:
         enabled: true
 
@@ -16,6 +38,8 @@ app:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
   razorpay:
     allow-stub: false
+  prod:
+    require-live-integrations: ${PROD_REQUIRE_LIVE_INTEGRATIONS:true}
 
 logging:
   level:

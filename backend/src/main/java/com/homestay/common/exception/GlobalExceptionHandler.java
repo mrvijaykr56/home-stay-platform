@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -73,7 +74,8 @@ public class GlobalExceptionHandler {
 			HttpMessageNotReadableException.class,
 			MethodArgumentTypeMismatchException.class,
 			MissingRequestHeaderException.class,
-			MissingServletRequestParameterException.class
+			MissingServletRequestParameterException.class,
+			InvalidParameterException.class
 	})
 	public ResponseEntity<ProblemDetail> handleMalformedRequest(Exception ex, HttpServletRequest request) {
 		return build(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST", "Invalid request payload or parameter format",

@@ -2,6 +2,8 @@ package com.homestay.catalog.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -9,6 +11,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import com.homestay.catalog.enums.PropertyMediaType;
 
 @Entity
 @Table(name = "property_media")
@@ -26,6 +29,10 @@ public class PropertyMediaEntity {
 
 	@Column(name = "cdn_url", nullable = false, columnDefinition = "TEXT")
 	private String cdnUrl;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "media_type", nullable = false, length = 20)
+	private PropertyMediaType mediaType = PropertyMediaType.IMAGE;
 
 	@Column(name = "caption", length = 200)
 	private String caption;
@@ -108,5 +115,13 @@ public class PropertyMediaEntity {
 
 	public void setCreatedAt(Instant createdAt) {
 		this.createdAt = createdAt;
+	}
+
+	public PropertyMediaType getMediaType() {
+		return mediaType != null ? mediaType : PropertyMediaType.IMAGE;
+	}
+
+	public void setMediaType(PropertyMediaType mediaType) {
+		this.mediaType = mediaType != null ? mediaType : PropertyMediaType.IMAGE;
 	}
 }

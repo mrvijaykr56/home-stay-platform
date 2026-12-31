@@ -6,6 +6,7 @@ import com.homestay.catalog.entity.PropertyEntity;
 import com.homestay.catalog.entity.PropertyMediaEntity;
 import com.homestay.catalog.entity.UnitEntity;
 import com.homestay.catalog.enums.DiscountType;
+import com.homestay.catalog.enums.PropertyMediaType;
 import com.homestay.catalog.enums.UnitType;
 import com.homestay.catalog.repository.CouponRepository;
 import com.homestay.catalog.repository.MealPlanRepository;
@@ -106,7 +107,85 @@ public class DevUttarakhandSeedRunner implements ApplicationRunner {
 		for (SeedVilla spec : buildSeedVillas()) {
 			ensureVillaSeeded(spec);
 		}
+		ensureRichMediaForExistingProperties();
 		log.info("Dev Uttarakhand catalog seed verified across {} estates", propertyRepository.count());
+	}
+
+	private void ensureRichMediaForExistingProperties() {
+		Path packsRoot = Path.of(storageProperties.getLocalRootDir()).toAbsolutePath().normalize().resolve("seed-packs");
+		if (!Files.isDirectory(packsRoot)) {
+			return;
+		}
+		for (PropertyEntity property : propertyRepository.findAll()) {
+			if (!property.isPublished()) {
+				continue;
+			}
+			List<PropertyMediaEntity> existing = mediaRepository
+					.findByPropertyIdOrderByHeroDescDisplayOrderAscCreatedAtAsc(property.getId());
+			boolean hasVideo = existing.stream().anyMatch(m -> m.getMediaType() == PropertyMediaType.VIDEO);
+			boolean hasPano = existing.stream().anyMatch(m -> m.getMediaType() == PropertyMediaType.PANORAMA_360);
+			if (hasVideo && hasPano) {
+				continue;
+			}
+			Path slugPack = packsRoot.resolve(property.getSlug());
+			if (!Files.isDirectory(slugPack)) {
+				slugPack = packsRoot.resolve("nanda-skyglass-mukteshwar");
+			}
+			if (!hasVideo) {
+				Path videoFile = slugPack.resolve("tour.mp4");
+				if (Files.isRegularFile(videoFile)) {
+					seedAdditionalMedia(
+							property,
+							videoFile,
+							"mp4",
+							"video/mp4",
+							PropertyMediaType.VIDEO,
+							property.getName() + " — Guided Walkthrough Film",
+							Math.max(5, existing.size()));
+				}
+			}
+			if (!hasPano) {
+				Path panoFile = slugPack.resolve("panorama-360.jpg");
+				if (Files.isRegularFile(panoFile)) {
+					seedAdditionalMedia(
+							property,
+							panoFile,
+							"jpg",
+							"image/jpeg",
+							PropertyMediaType.PANORAMA_360,
+							property.getName() + " — 360° Panoramic View",
+							Math.max(6, existing.size() + 1));
+				}
+			}
+		}
+	}
+
+	private void seedAdditionalMedia(
+			PropertyEntity property,
+			Path sourceFile,
+			String extension,
+			String contentType,
+			PropertyMediaType mediaType,
+			String caption,
+			int displayOrder) {
+		try {
+			byte[] bytes = Files.readAllBytes(sourceFile);
+			String key = "properties/" + property.getId() + "/seed-"
+					+ mediaType.name().toLowerCase() + "-" + UUID.randomUUID() + "." + extension;
+			StorageResult stored = storageAdapter.uploadPublicMedia(key, bytes, contentType);
+			PropertyMediaEntity media = new PropertyMediaEntity();
+			media.setPropertyId(property.getId());
+			media.setR2Key(stored.key());
+			media.setCdnUrl(stored.cdnUrl());
+			media.setMediaType(mediaType);
+			media.setCaption(caption);
+			media.setDisplayOrder(displayOrder);
+			media.setHero(false);
+			mediaRepository.save(media);
+		}
+		catch (IOException ex) {
+			log.warn("Skipped optional rich media seed {} for slug={}", sourceFile, property.getSlug(), ex);
+		}
 	}
 
 	private void seedTaxRules() {

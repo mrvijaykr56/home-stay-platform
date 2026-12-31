@@ -60,7 +60,7 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
         });
       });
 
-      await page.goto('/login');
+      await page.goto('/partner/login');
       await page.getByTestId('login-tab-password').click();
       await page.getByTestId('login-email-input').fill('owner@test.in');
       await page.getByTestId('login-password-input').fill('Secret123!');
@@ -217,7 +217,8 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
         });
       });
 
-      await page.goto('/login');
+      await page.goto('/partner/login');
+      await page.getByTestId('login-tab-otp').click();
       await page.getByTestId('login-phone-input').fill('9800000010');
       await page.getByTestId('login-otp-submit').click();
       await page.getByTestId('login-otp-input').fill('123456');
@@ -367,7 +368,7 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
         });
       });
 
-      await page.goto('/login');
+      await page.goto('/partner/login');
       await page.getByTestId('login-tab-password').click();
       await page.getByTestId('login-email-input').fill('admin@test.in');
       await page.getByTestId('login-password-input').fill('Admin123!');

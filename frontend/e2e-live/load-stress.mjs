@@ -1,9 +1,54 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 
-const API_BASE = 'http://127.0.0.1:8080';
+const API_TARGET = (() => {
+  const raw = process.env['LOAD_TEST_API_BASE'] ?? 'http://127.0.0.1:8080';
+  const parsed = new URL(raw);
+  const isLoopback =
+    parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '::1';
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLoopback)) {
+    throw new Error(`Refusing non-loopback insecure load test URL: ${raw}`);
+  }
+  return parsed;
+})();
+
+function apiRequest(endpointPath, init = {}) {
+  const target = new URL(endpointPath, API_TARGET);
+  const transport = target.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    const req = transport.request(
+      target,
+      { method: init.method ?? 'GET', headers: init.headers ?? {} },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const buf = Buffer.concat(chunks);
+          const status = res.statusCode ?? 500;
+          resolve({
+            status,
+            ok: status >= 200 && status < 300,
+            async json() {
+              return JSON.parse(buf.toString('utf8'));
+            },
+            async arrayBuffer() {
+              return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+            },
+          });
+        });
+      },
+    );
+    req.on('error', reject);
+    if (init.body) {
+      req.write(init.body);
+    }
+    req.end();
+  });
+}
 
 function readEnvValue(key, fallback) {
   const envPath = path.resolve(process.cwd(), '..', '.env');
@@ -57,7 +102,7 @@ async function otpLoginAsStressGuest(phone) {
     `otp:ratelimit:${norm}`,
     `otp:attempts:${norm}`,
   ]);
-  const sendRes = await fetch(`${API_BASE}/api/v1/auth/otp/send`, {
+  const sendRes = await apiRequest('/api/v1/auth/otp/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone }),
@@ -84,7 +129,7 @@ async function otpLoginAsStressGuest(phone) {
     }
   }
   if (!otp) throw new Error(`Could not resolve OTP for ${norm}`);
-  const verifyRes = await fetch(`${API_BASE}/api/v1/auth/otp/verify`, {
+  const verifyRes = await apiRequest('/api/v1/auth/otp/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phone, otp }),
@@ -135,14 +180,14 @@ function cleanupStressUsersAndHolds(phones, checkIn, checkOut) {
 }
 
 async function main() {
-  const health = await fetch(`${API_BASE}/actuator/health`);
+  const health = await apiRequest('/actuator/health');
   if (!health.ok) {
-    throw new Error(`Backend not healthy on ${API_BASE} (${health.status})`);
+    throw new Error(`Backend not healthy on ${API_TARGET.origin} (${health.status})`);
   }
 
   const checkIn = formatIstDate(180);
   const checkOut = formatIstDate(182);
-  const searchRes = await fetch(`${API_BASE}/api/v1/properties?checkIn=${checkIn}&checkOut=${checkOut}&adults=2`);
+  const searchRes = await apiRequest(`/api/v1/properties?checkIn=${checkIn}&checkOut=${checkOut}&adults=2`);
   if (!searchRes.ok) {
     throw new Error(`Property discovery failed (${searchRes.status})`);
   }
@@ -150,15 +195,15 @@ async function main() {
   const targetProp = searchPage.content?.[0];
   if (!targetProp) throw new Error('No published properties returned');
 
-  const detailRes = await fetch(`${API_BASE}/api/v1/properties/${targetProp.slug}?checkIn=${checkIn}&checkOut=${checkOut}&adults=2`);
+  const detailRes = await apiRequest(`/api/v1/properties/${targetProp.slug}?checkIn=${checkIn}&checkOut=${checkOut}&adults=2`);
   const detail = await detailRes.json();
   const roomUnit = detail.units.find((u) => u.unitType === 'ROOM' && u.active) || detail.units[0];
   if (!roomUnit) throw new Error('No active room unit found');
 
   // Warmup search & quote paths so JVM C2 JIT and connection pools settle before timing
   for (let i = 0; i < 20; i += 1) {
-    await fetch(`${API_BASE}/api/v1/properties?checkIn=${checkIn}&checkOut=${checkOut}&adults=2`);
-    await fetch(`${API_BASE}/api/v1/bookings/quote`, {
+    await apiRequest(`/api/v1/properties?checkIn=${checkIn}&checkOut=${checkOut}&adults=2`);
+    await apiRequest('/api/v1/bookings/quote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -176,7 +221,7 @@ async function main() {
   const searchStarted = performance.now();
   const searchLatencies = await runPool(250, 10, async () => {
     const t0 = performance.now();
-    const res = await fetch(`${API_BASE}/api/v1/properties?checkIn=${checkIn}&checkOut=${checkOut}&adults=2`);
+    const res = await apiRequest(`/api/v1/properties?checkIn=${checkIn}&checkOut=${checkOut}&adults=2`);
     if (res.status !== 200) {
       throw new Error(`Search benchmark non-200 status: ${res.status}`);
     }
@@ -190,7 +235,7 @@ async function main() {
   const quoteStarted = performance.now();
   const quoteLatencies = await runPool(250, 10, async () => {
     const t0 = performance.now();
-    const res = await fetch(`${API_BASE}/api/v1/bookings/quote`, {
+    const res = await apiRequest('/api/v1/bookings/quote', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -226,7 +271,7 @@ async function main() {
     const results = await Promise.all(
       tokens.map(async (token, idx) => {
         const t0 = performance.now();
-        const res = await fetch(`${API_BASE}/api/v1/bookings/hold`, {
+        const res = await apiRequest('/api/v1/bookings/hold', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

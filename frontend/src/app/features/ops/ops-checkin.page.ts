@@ -53,10 +53,23 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
           <h2 class="font-display text-xl font-semibold text-[#1C1917]">Uploaded KYC Documents ({{ b.kycRecords.length }})</h2>
           <div class="mt-3 space-y-2.5">
             @for (k of b.kycRecords; track k.id) {
-              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3.5 text-xs">
                 <div>
-                  <p class="font-semibold text-[#1C1917]">{{ k.guestName }} · {{ k.idType }}</p>
-                  <p class="text-[11px] text-[#57534E]">{{ k.verified ? 'Verified' : 'Pending Verification' }}{{ k.foreignNational ? ' · FRRO Form C' : '' }}</p>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p class="font-semibold text-[#1C1917]">{{ k.guestName }} · {{ k.idType }}</p>
+                    <span
+                      class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                      [class.bg-emerald-50]="k.verified"
+                      [class.text-[#166534]]="k.verified"
+                      [class.bg-[#FEF3C7]]="!k.verified"
+                      [class.text-[#B45309]]="!k.verified"
+                    >
+                      {{ k.verified ? 'Verified' : 'Pending Verification' }}
+                    </span>
+                  </div>
+                  @if (k.foreignNational) {
+                    <p class="mt-0.5 text-[11px] font-medium text-[#9A4E2A]">FRRO Form C Required</p>
+                  }
                 </div>
                 <div class="flex flex-wrap gap-2">
                   <button mat-stroked-button type="button" (click)="fetchSignedUrl(k.id)" data-testid="ops-kyc-signed-url-btn" class="!rounded-full">
@@ -93,12 +106,12 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
           <h2 class="font-display text-xl font-semibold text-[#1C1917]">Collect Missing Guest ID</h2>
           <form (ngSubmit)="uploadKyc()" class="mt-3 space-y-3">
             <div>
-              <label for="ops-kyc-name" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Guest Full Name</label>
+              <label for="ops-kyc-name" class="luxury-label">Guest Full Name</label>
               <input id="ops-kyc-name" type="text" [(ngModel)]="guestName" name="guestName" required class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
             </div>
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label for="ops-kyc-type" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">ID Type</label>
+                <label for="ops-kyc-type" class="luxury-label">ID Type</label>
                 <select id="ops-kyc-type" [(ngModel)]="idType" name="idType" class="luxury-input mt-1 w-full px-3 py-2 text-sm">
                   <option value="AADHAAR">Aadhaar</option>
                   <option value="PASSPORT">Passport</option>
@@ -113,9 +126,9 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
                 </label>
               </div>
             </div>
-            <div>
-              <label for="ops-kyc-file" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">ID Document Photo / PDF</label>
-              <input id="ops-kyc-file" type="file" accept="image/*,application/pdf" (change)="onFileSelected($event)" class="mt-1 block w-full text-xs text-[#57534E]" />
+            <div class="rounded-xl border border-dashed border-[#D6CDC0] bg-[#FAF8F5] p-3.5">
+              <label for="ops-kyc-file" class="luxury-label">ID Document Photo / PDF</label>
+              <input id="ops-kyc-file" type="file" accept="image/*,application/pdf" (change)="onFileSelected($event)" class="mt-1.5 block w-full text-xs text-[#57534E]" />
             </div>
             <div class="flex flex-wrap gap-3 pt-1">
               <button mat-stroked-button type="submit" [disabled]="!selectedFile() || busy()" class="!rounded-full">Upload KYC ID</button>

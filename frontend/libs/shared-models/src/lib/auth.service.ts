@@ -214,11 +214,18 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
             ),
           ),
           catchError((refreshErr) => {
-            if (loginRoute && !router.url.startsWith(loginRoute)) {
+            const effectiveLoginRoute =
+              router.url.startsWith('/owner') ||
+              router.url.startsWith('/ops') ||
+              router.url.startsWith('/admin') ||
+              router.url.startsWith('/partner')
+                ? PARTNER_LOGIN_ROUTE
+                : loginRoute;
+            if (effectiveLoginRoute && !router.url.startsWith(effectiveLoginRoute)) {
               const target =
                 router.url && router.url !== '/' && !router.url.startsWith('/unauthorized')
-                  ? `${loginRoute}?returnUrl=${encodeURIComponent(router.url)}`
-                  : loginRoute;
+                  ? `${effectiveLoginRoute}?returnUrl=${encodeURIComponent(router.url)}`
+                  : effectiveLoginRoute;
               void router.navigateByUrl(target);
             }
             return throwError(() => refreshErr);
@@ -261,6 +268,8 @@ function hasControlChar(value: string): boolean {
   return false;
 }
 
+const PARTNER_LOGIN_ROUTE = '/partner/login';
+
 export function sanitizeReturnUrl(returnUrl?: string | null): string | null {
   if (!returnUrl) {
     return null;
@@ -271,6 +280,7 @@ export function sanitizeReturnUrl(returnUrl?: string | null): string | null {
     trimmed.startsWith('//') ||
     trimmed.startsWith('/\\') ||
     trimmed.startsWith('/login') ||
+    trimmed.startsWith('/partner/login') ||
     trimmed.includes('\\') ||
     hasControlChar(trimmed) ||
     /^\/(%2f|%5c)/i.test(trimmed)
@@ -306,27 +316,31 @@ export function defaultLandingRouteForRole(role: UserRole, returnUrl?: string | 
   }
 }
 
-export const authGuard: CanMatchFn & CanActivateFn = (
-  _route: Route | ActivatedRouteSnapshot,
-  target: UrlSegment[] | RouterStateSnapshot,
-): GuardResult | Observable<GuardResult> => {
-  const auth = inject(AuthStateService);
-  const router = inject(Router);
-  if (!auth.isBrowser) {
-    return false;
-  }
-  const attemptedUrl = resolveAttemptedUrl(router, target);
-  if (auth.isAuthenticated()) {
-    return true;
-  }
-  if (!auth.hasSessionHint()) {
-    return loginRedirectTree(router, '/login', attemptedUrl);
-  }
-  return auth.ensureRefreshed().pipe(
-    map(() => true),
-    catchError(() => of(loginRedirectTree(router, '/login', attemptedUrl))),
-  );
-};
+export function authGuardTo(loginRoute = '/login'): CanMatchFn & CanActivateFn {
+  return (
+    _route: Route | ActivatedRouteSnapshot,
+    target: UrlSegment[] | RouterStateSnapshot,
+  ): GuardResult | Observable<GuardResult> => {
+    const auth = inject(AuthStateService);
+    const router = inject(Router);
+    if (!auth.isBrowser) {
+      return false;
+    }
+    const attemptedUrl = resolveAttemptedUrl(router, target);
+    if (auth.isAuthenticated()) {
+      return true;
+    }
+    if (!auth.hasSessionHint()) {
+      return loginRedirectTree(router, loginRoute, attemptedUrl);
+    }
+    return auth.ensureRefreshed().pipe(
+      map(() => true),
+      catchError(() => of(loginRedirectTree(router, loginRoute, attemptedUrl))),
+    );
+  };
+}
+
+export const authGuard: CanMatchFn & CanActivateFn = authGuardTo('/login');
 
 export function roleGuard(
   allowedRoles: UserRole[],

@@ -72,11 +72,13 @@ export class UnauthorizedPageComponent {
   }
 
   switchAccount(): void {
+    const role = this.auth.user()?.role;
+    const nextLoginRoute = role && role !== 'GUEST' ? '/partner/login' : '/login';
     this.auth.logout().subscribe({
-      next: () => void this.router.navigate(['/login']),
+      next: () => void this.router.navigate([nextLoginRoute]),
       error: () => {
         this.auth.clearSession();
-        void this.router.navigate(['/login']);
+        void this.router.navigate([nextLoginRoute]);
       },
     });
   }

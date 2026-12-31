@@ -1,12 +1,13 @@
-import { NgOptimizedImage } from '@angular/common';
+import { NgOptimizedImage, isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   AuthStateService,
   PageResponse,
   PublicPropertyDto,
   extractMountainMetadata,
+  normalizeMediaUrl,
   parseProblemError,
 } from '@homestay/shared-models';
 import { SearchPillComponent } from './components/search-pill.component';
@@ -98,16 +99,36 @@ const EXPERIENCE_CHIPS: ExperienceChip[] = [
   selector: 'app-home-page',
   imports: [RouterLink, NgOptimizedImage, SearchPillComponent, VillaCardComponent],
   template: `
-    <section class="relative flex min-h-[75vh] flex-col justify-end overflow-hidden bg-[#1F3A32] pb-24 pt-28 text-[#FAF8F5] sm:min-h-[85vh] sm:pb-28">
-      @if (heroImageUrl(); as heroUrl) {
+    <section
+      class="relative flex min-h-[75vh] flex-col justify-end overflow-hidden bg-[#1F3A32] pb-24 pt-28 text-[#FAF8F5] sm:min-h-[85vh] sm:pb-28"
+      (mouseenter)="heroHoverPaused.set(true)"
+      (mouseleave)="heroHoverPaused.set(false)"
+    >
+      @if (activeHeroSlide(); as slide) {
         <img
-          [ngSrc]="heroUrl"
-          alt="Handpicked private luxury estate in Uttarakhand"
-          fill
+          [ngSrc]="slide.imageUrl"
+          [alt]="slide.name + ' private luxury estate in ' + slide.city"
+          width="1600"
+          height="900"
           priority
           sizes="100vw"
-          class="object-cover object-center"
+          [class.animate-ken-burns]="!effectiveHeroPaused()"
+          class="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700"
         />
+        @if (isBrowser && slide.videoUrl && !effectiveHeroPaused()) {
+          <video
+            [src]="slide.videoUrl"
+            [poster]="slide.imageUrl"
+            autoplay
+            muted
+            loop
+            playsinline
+            preload="metadata"
+            aria-hidden="true"
+            data-testid="hero-autoplay-video"
+            class="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700"
+          ></video>
+        }
       }
       <div class="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#1C1917]/55 via-[#1C1917]/30 to-[#1C1917]/80"></div>
 
@@ -115,12 +136,74 @@ const EXPERIENCE_CHIPS: ExperienceChip[] = [
         <p class="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#F2ECE4]">
           Uttarakhand Himalayas &amp; Foothill Sanctuaries
         </p>
-        <h1 class="mx-auto mt-3 max-w-3xl font-display text-4xl font-semibold leading-[1.08] text-white sm:text-6xl">
+        <h1 class="mx-auto mt-3 max-w-4xl font-display text-4xl font-semibold leading-[1.08] text-white sm:text-6xl">
           Handpicked Mountain Villas &amp; Managed Homestays.
         </h1>
         <p class="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-[#FAF8F5]/90 sm:text-base">
           Fully serviced Kumaon &amp; Garhwal estates with dedicated caretakers, oak fireplaces, and home-style Pahadi dining. Vetted in person to luxury hospitality standards.
         </p>
+
+        @if (heroSlides().length > 0 && activeHeroSlide(); as slide) {
+          <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:justify-between">
+            <a
+              [routerLink]="['/villa', slide.slug]"
+              data-testid="hero-featured-link"
+              class="inline-flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-[#1C1917]/65 px-4 py-1.5 text-xs font-medium text-[#FAF8F5] backdrop-blur-md transition hover:bg-[#1C1917]/85"
+            >
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"></span>
+              <span class="truncate">{{ slide.name }} · {{ slide.city }}</span>
+              @if (slide.hasPanorama360) {
+                <span class="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold">360°</span>
+              }
+              <span aria-hidden="true">→</span>
+            </a>
+
+            @if (heroSlides().length > 1) {
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  (click)="prevHeroSlide()"
+                  aria-label="Previous featured estate"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-[#1C1917]/65 text-xs text-white backdrop-blur-md transition hover:bg-white/20"
+                >
+                  ‹
+                </button>
+                <div class="flex items-center gap-1.5">
+                  @for (s of heroSlides(); track s.slug; let idx = $index) {
+                    <button
+                      type="button"
+                      (click)="selectHeroSlide(idx)"
+                      [attr.aria-label]="'Show hero estate ' + (idx + 1)"
+                      data-testid="hero-slide-dot"
+                      class="h-1.5 rounded-full transition-all"
+                      [class.w-5]="heroIndex() === idx"
+                      [class.bg-white]="heroIndex() === idx"
+                      [class.w-1.5]="heroIndex() !== idx"
+                      [class.bg-white/45]="heroIndex() !== idx"
+                    ></button>
+                  }
+                </div>
+                <button
+                  type="button"
+                  (click)="nextHeroSlide()"
+                  aria-label="Next featured estate"
+                  class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-[#1C1917]/65 text-xs text-white backdrop-blur-md transition hover:bg-white/20"
+                >
+                  ›
+                </button>
+                <button
+                  type="button"
+                  (click)="toggleHeroAutoplay()"
+                  [attr.aria-pressed]="!heroAutoplayPaused()"
+                  data-testid="hero-autoplay-toggle"
+                  class="rounded-full border border-white/25 bg-[#1C1917]/65 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-md transition hover:bg-white/20"
+                >
+                  {{ heroAutoplayPaused() ? '▶ Play' : '❚❚ Pause' }}
+                </button>
+              </div>
+            }
+          </div>
+        }
       </div>
     </section>
 
@@ -255,10 +338,11 @@ const EXPERIENCE_CHIPS: ExperienceChip[] = [
                 <img
                   [ngSrc]="dest.imageUrl"
                   [alt]="dest.name + ' private villas'"
-                  fill
+                  width="1200"
+                  height="900"
                   sizes="(max-width: 1024px) 100vw, 45vw"
                   loading="lazy"
-                  class="object-cover transition duration-500 group-hover:scale-[1.04]"
+                  class="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
                 />
               }
               <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1C1917]/80 via-[#1C1917]/25 to-transparent"></div>
@@ -281,6 +365,9 @@ export class HomePageComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly seo = inject(SeoJsonLdService);
   private readonly auth = inject(AuthStateService);
+  private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
+  readonly isBrowser = isPlatformBrowser(this.platformId);
 
   readonly experienceChips = EXPERIENCE_CHIPS;
   readonly trustItems = TRUST_ITEMS;
@@ -296,15 +383,41 @@ export class HomePageComponent implements OnInit {
   readonly loadError = signal<string | null>(null);
   readonly properties = signal<PublicPropertyDto[]>([]);
   readonly activeExperience = signal<ExperienceFilter>('all');
+  readonly heroIndex = signal(0);
+  readonly heroAutoplayPaused = signal(false);
+  readonly heroHoverPaused = signal(false);
+  readonly effectiveHeroPaused = computed(() => this.heroAutoplayPaused() || this.heroHoverPaused());
 
-  readonly heroImageUrl = computed(() => {
+  readonly heroSlides = computed(() => {
     const list = this.properties();
-    return (
-      list.find((p) => p.slug === 'nanda-skyglass-mukteshwar')?.heroImageUrl ??
-      list[0]?.heroImageUrl ??
-      null
+    const sorted = [...list].sort((a, b) =>
+      a.slug === 'nanda-skyglass-mukteshwar' ? -1 : b.slug === 'nanda-skyglass-mukteshwar' ? 1 : 0,
     );
+    return sorted
+      .map((prop) => {
+        const imageUrl = normalizeMediaUrl(prop.heroImageUrl);
+        if (!imageUrl) return null;
+        return {
+          slug: prop.slug,
+          name: prop.name,
+          city: prop.city,
+          imageUrl,
+          videoUrl: normalizeMediaUrl(prop.videoUrl ?? null) || null,
+          hasPanorama360: Boolean(prop.hasPanorama360),
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null)
+      .slice(0, 5);
   });
+
+  readonly activeHeroSlide = computed(() => {
+    const slides = this.heroSlides();
+    if (slides.length === 0) return null;
+    const idx = ((this.heroIndex() % slides.length) + slides.length) % slides.length;
+    return slides[idx];
+  });
+
+  readonly heroImageUrl = computed(() => this.activeHeroSlide()?.imageUrl ?? null);
 
   readonly filteredProperties = computed(() => {
     const exp = this.activeExperience();
@@ -330,9 +443,10 @@ export class HomePageComponent implements OnInit {
     const props = this.properties();
     return base.map((dest) => {
       const matching = props.filter((p) => p.city.toLowerCase() === dest.matchCity.toLowerCase());
+      const normalizedHero = normalizeMediaUrl(matching[0]?.heroImageUrl ?? null);
       return {
         ...dest,
-        imageUrl: matching[0]?.heroImageUrl ?? null,
+        imageUrl: normalizedHero || null,
         estateLabel:
           matching.length > 0
             ? `${matching.length} Managed Estate${matching.length > 1 ? 's' : ''}`
@@ -350,7 +464,38 @@ export class HomePageComponent implements OnInit {
       address: 'Uttarakhand Himalayas, India',
       url: 'https://havenandhearth.in/',
     });
+    if (this.isBrowser) {
+      if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        this.heroAutoplayPaused.set(true);
+      }
+      const timer = setInterval(() => {
+        if (!this.effectiveHeroPaused() && this.heroSlides().length > 1) {
+          this.heroIndex.update((i) => (i + 1) % this.heroSlides().length);
+        }
+      }, 6000);
+      this.destroyRef.onDestroy(() => clearInterval(timer));
+    }
     this.loadFeatured();
+  }
+
+  prevHeroSlide(): void {
+    const len = this.heroSlides().length;
+    if (len <= 1) return;
+    this.heroIndex.update((i) => (i - 1 + len) % len);
+  }
+
+  nextHeroSlide(): void {
+    const len = this.heroSlides().length;
+    if (len <= 1) return;
+    this.heroIndex.update((i) => (i + 1) % len);
+  }
+
+  selectHeroSlide(idx: number): void {
+    this.heroIndex.set(idx);
+  }
+
+  toggleHeroAutoplay(): void {
+    this.heroAutoplayPaused.update((v) => !v);
   }
 
   setExperience(exp: ExperienceFilter): void {

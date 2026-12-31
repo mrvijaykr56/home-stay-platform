@@ -1,4 +1,5 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -6,6 +7,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute } from '@angular/router';
+import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
 import {
   OwnerCalendarResponse,
   ToastService,
@@ -33,8 +35,9 @@ import { OwnerApiService } from './owner-api.service';
             <label for="cal-prop-select" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Property</label>
             <select
               id="cal-prop-select"
-              [(ngModel)]="selectedPropertyId"
-              (ngModelChange)="loadCalendar()"
+              [ngModel]="selectedPropertyId"
+              (ngModelChange)="onPropertyChange($event)"
+              name="calPropertyId"
               class="luxury-input mt-1 bg-white px-3 py-2 text-sm"
             >
               @for (p of properties(); track p.id) {
@@ -47,8 +50,10 @@ import { OwnerApiService } from './owner-api.service';
             <input
               id="cal-month-input"
               type="month"
-              [(ngModel)]="selectedMonth"
-              (ngModelChange)="loadCalendar()"
+              [ngModel]="selectedMonth"
+              (ngModelChange)="onMonthChange($event)"
+              (change)="onMonthChange($any($event.target).value)"
+              name="calMonth"
               class="luxury-input tabular-nums mt-1 bg-white px-3 py-2 text-sm"
             />
           </div>
@@ -93,14 +98,14 @@ import { OwnerApiService } from './owner-api.service';
 
               <div class="mt-2 grid grid-cols-7 gap-1 text-center text-xs sm:gap-2">
                 @for (blank of leadingBlanks(); track blank) {
-                  <div class="min-h-10"></div>
+                  <div class="min-h-12 sm:min-h-14"></div>
                 }
                 @for (day of dayCells(); track day.date) {
                   <button
                     type="button"
                     (click)="onDayCellClick(day.date)"
                     [attr.data-testid]="'cal-day-' + day.date"
-                    class="min-w-0 rounded-xl border p-1 transition sm:p-2"
+                    class="flex min-h-12 min-w-0 flex-col items-center justify-center rounded-xl border p-1 transition hover:border-[#1F3A32]/60 sm:min-h-14 sm:p-2"
                     [class.ring-2]="isDateSelected(day.date)"
                     [class.ring-[#9A4E2A]]="isDateSelected(day.date)"
                     [class.border-[#166534]/35]="day.state === 'DIRECT'"
@@ -227,6 +232,9 @@ export class OwnerCalendarPageComponent implements OnInit {
   private readonly api = inject(OwnerApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly calendarLoad$ = new Subject<{ propertyId: string; month: string }>();
+  private activeRequestKey = '';
 
   readonly properties = signal<{ id: string; name: string }[]>([]);
   readonly calendar = signal<OwnerCalendarResponse | null>(null);
@@ -239,6 +247,29 @@ export class OwnerCalendarPageComponent implements OnInit {
   selectedPropertyId = '';
   selectedMonth = currentMonthLocalIso();
   blockForm = { unitId: '', startDate: '', endDate: '', reason: '' };
+
+  constructor() {
+    this.calendarLoad$
+      .pipe(
+        switchMap(({ propertyId, month }) =>
+          this.api.getCalendar(propertyId, month).pipe(
+            catchError((err) => {
+              this.loading.set(false);
+              this.errorMsg.set(parseProblemError(err, 'Failed loading calendar').message);
+              return EMPTY;
+            }),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((res) => {
+        this.calendar.set(res);
+        this.loading.set(false);
+        if (!res.units.some((u) => u.id === this.blockForm.unitId)) {
+          this.blockForm.unitId = res.units[0]?.id ?? '';
+        }
+      });
+  }
 
   readonly leadingBlanks = computed(() => {
     const cal = this.calendar();
@@ -302,22 +333,33 @@ export class OwnerCalendarPageComponent implements OnInit {
     });
   }
 
+  onPropertyChange(propertyId: string): void {
+    const key = `${propertyId}:${this.selectedMonth}`;
+    if (!propertyId || (propertyId === this.selectedPropertyId && this.activeRequestKey === key)) {
+      return;
+    }
+    this.selectedPropertyId = propertyId;
+    this.loadCalendar();
+  }
+
+  onMonthChange(month: string): void {
+    if (!month || !/^\d{4}-\d{2}$/.test(month)) {
+      return;
+    }
+    const key = `${this.selectedPropertyId}:${month}`;
+    if (month === this.selectedMonth && this.activeRequestKey === key) {
+      return;
+    }
+    this.selectedMonth = month;
+    this.loadCalendar();
+  }
+
   loadCalendar(): void {
     if (!this.selectedPropertyId) return;
+    this.activeRequestKey = `${this.selectedPropertyId}:${this.selectedMonth}`;
+    this.errorMsg.set(null);
     this.loading.set(true);
-    this.api.getCalendar(this.selectedPropertyId, this.selectedMonth).subscribe({
-      next: (res) => {
-        this.calendar.set(res);
-        this.loading.set(false);
-        if (!res.units.some((u) => u.id === this.blockForm.unitId)) {
-          this.blockForm.unitId = res.units[0]?.id ?? '';
-        }
-      },
-      error: (err) => {
-        this.loading.set(false);
-        this.errorMsg.set(parseProblemError(err, 'Failed loading calendar').message);
-      },
-    });
+    this.calendarLoad$.next({ propertyId: this.selectedPropertyId, month: this.selectedMonth });
   }
 
   onDayCellClick(dateIso: string): void {

@@ -1,6 +1,7 @@
 package com.homestay.catalog.dto;
 
 import com.homestay.catalog.entity.PropertyMediaEntity;
+import com.homestay.catalog.enums.PropertyMediaType;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,6 +12,7 @@ public record PublicPropertyMediaResponse(
 		UUID id,
 		UUID propertyId,
 		String cdnUrl,
+		PropertyMediaType mediaType,
 		String caption,
 		int displayOrder,
 		boolean hero,
@@ -21,6 +23,7 @@ public record PublicPropertyMediaResponse(
 				e.getId(),
 				e.getPropertyId(),
 				e.getCdnUrl(),
+				e.getMediaType(),
 				e.getCaption(),
 				e.getDisplayOrder(),
 				e.isHero(),

@@ -241,4 +241,104 @@ describe('Owner Portal Feature', () => {
     expect(scrollRegion?.getAttribute('role')).toBe('region');
     httpMock.verify();
   });
+
+  it('reloads calendar on native change event and cancels stale in-flight requests via switchMap (ISS-081)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(OwnerCalendarPageComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/dashboard`).flush({
+      ownerName: 'Owner',
+      propertyCount: 1,
+      occupancyPct: 0,
+      mtdNetPayout: 0,
+      ytdNetPayout: 0,
+      properties: [
+        { id: 'p-1', name: 'Villa', slug: 'villa', city: 'Mukteshwar', gstRegistered: true, published: true, roomCount: 1 },
+      ],
+      upcomingCheckIns: [],
+    });
+    const initMonth = fixture.componentInstance.selectedMonth;
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/calendar?propertyId=p-1&month=${initMonth}`).flush({
+      propertyId: 'p-1',
+      propertyName: 'Villa',
+      month: initMonth,
+      units: [{ id: 'u-1', name: 'Suite 1', unitType: 'ROOM', active: true }],
+      blocks: [],
+      bookings: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const monthInput = (fixture.nativeElement as HTMLElement).querySelector('#cal-month-input') as HTMLInputElement;
+    monthInput.value = '2029-04';
+    monthInput.dispatchEvent(new Event('change'));
+    const reqApr = httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/calendar?propertyId=p-1&month=2029-04`);
+
+    monthInput.value = '2029-05';
+    monthInput.dispatchEvent(new Event('input'));
+    monthInput.dispatchEvent(new Event('change'));
+    expect(reqApr.cancelled).toBe(true);
+
+    const reqMay = httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/calendar?propertyId=p-1&month=2029-05`);
+    reqMay.flush({
+      propertyId: 'p-1',
+      propertyName: 'Villa',
+      month: '2029-05',
+      units: [{ id: 'u-1', name: 'Suite 1', unitType: 'ROOM', active: true }],
+      blocks: [],
+      bookings: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.calendar()?.month).toBe('2029-05');
+    httpMock.verify();
+  });
+
+  it('reloads owner payouts on native month change event without duplicate requests (ISS-081)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(OwnerPayoutsPageComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/payouts`).flush({
+      month: 'all',
+      totalGrossTariff: 0,
+      totalMealRevenue: 0,
+      totalCommission: 0,
+      totalGstOnCommission: 0,
+      totalTcsDeducted: 0,
+      totalNetPayout: 0,
+      settledPayout: 0,
+      pendingPayout: 0,
+      entries: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const monthInput = (fixture.nativeElement as HTMLElement).querySelector('#payout-month') as HTMLInputElement;
+    monthInput.value = '2028-01';
+    monthInput.dispatchEvent(new Event('change'));
+    const janReq = httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/payouts?month=2028-01`);
+
+    monthInput.value = '2028-02';
+    monthInput.dispatchEvent(new Event('input'));
+    monthInput.dispatchEvent(new Event('change'));
+    expect(janReq.cancelled).toBe(true);
+
+    const febReq = httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/payouts?month=2028-02`);
+    febReq.flush({
+      month: '2028-02',
+      totalGrossTariff: 0,
+      totalMealRevenue: 0,
+      totalCommission: 0,
+      totalGstOnCommission: 0,
+      totalTcsDeducted: 0,
+      totalNetPayout: 0,
+      settledPayout: 0,
+      pendingPayout: 0,
+      entries: [],
+    });
+    expect(fixture.componentInstance.selectedMonth).toBe('2028-02');
+    httpMock.verify();
+  });
 });

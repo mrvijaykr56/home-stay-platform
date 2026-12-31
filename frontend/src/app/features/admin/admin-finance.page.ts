@@ -1,8 +1,10 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatTabsModule } from '@angular/material/tabs';
+import { Subject, catchError, forkJoin, of, switchMap } from 'rxjs';
 import {
   Gstr8ReportResponse,
   InrCurrencyPipe,
@@ -33,8 +35,10 @@ import { AdminApiService } from './admin-api.service';
             <input
               id="fin-month"
               type="month"
-              [(ngModel)]="selectedMonth"
-              (ngModelChange)="loadAll()"
+              [ngModel]="selectedMonth"
+              (ngModelChange)="onMonthChange($event)"
+              (change)="onMonthChange($any($event.target).value)"
+              name="finMonth"
               class="luxury-input tabular-nums mt-1 bg-white px-3 py-2 text-sm"
             />
           </div>
@@ -112,27 +116,50 @@ import { AdminApiService } from './admin-api.service';
               <table class="w-full text-left text-xs">
                 <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                   <tr>
-                    <th class="px-2 py-2.5">Booking</th>
-                    <th class="px-2 py-2.5">Owner / Property</th>
-                    <th class="px-2 py-2.5">Entry</th>
-                    <th class="px-2 py-2.5 text-right">Fee + GST</th>
-                    <th class="px-2 py-2.5 text-right">TCS</th>
-                    <th class="px-2 py-2.5 text-right">Net Payout</th>
-                    <th class="px-2 py-2.5">Settlement</th>
-                    <th class="px-2 py-2.5">Action</th>
+                    <th class="px-3 py-3">Booking</th>
+                    <th class="px-3 py-3">Owner / Property</th>
+                    <th class="px-3 py-3">Entry</th>
+                    <th class="px-3 py-3 text-right">Fee + GST</th>
+                    <th class="px-3 py-3 text-right">TCS</th>
+                    <th class="px-3 py-3 text-right">Net Payout</th>
+                    <th class="px-3 py-3">Settlement</th>
+                    <th class="px-3 py-3">Action</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-[#E7E0D6]">
                   @for (e of ledger(); track e.id) {
-                    <tr class="hover:bg-[#FAF8F5]/70">
-                      <td class="tabular-nums px-2 py-3 font-semibold text-[#1C1917]">{{ e.bookingCode }}</td>
-                      <td class="px-2 py-3">{{ e.ownerName }}<br /><span class="text-[#57534E]">{{ e.propertyName }}</span></td>
-                      <td class="px-2 py-3">{{ e.entryType }}</td>
-                      <td class="tabular-nums px-2 py-3 text-right">{{ sumInr(e.platformCommission, e.gstOnCommission) | inr:2 }}</td>
-                      <td class="tabular-nums px-2 py-3 text-right">{{ e.tcsDeducted | inr:2 }}</td>
-                      <td class="tabular-nums px-2 py-3 text-right font-semibold text-[#1C1917]">{{ e.netOwnerPayout | inr:2 }}</td>
-                      <td class="px-2 py-3">{{ e.settlementStatus }} {{ e.settlementReference ? '(' + e.settlementReference + ')' : '' }}</td>
-                      <td class="px-2 py-3">
+                    <tr class="transition hover:bg-[#FAF8F5]/80">
+                      <td class="tabular-nums px-3 py-3.5 font-semibold text-[#1C1917]">{{ e.bookingCode }}</td>
+                      <td class="px-3 py-3.5">{{ e.ownerName }}<br /><span class="text-[#57534E]">{{ e.propertyName }}</span></td>
+                      <td class="px-3 py-3.5">
+                        <span
+                          class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
+                          [class.bg-emerald-50]="e.entryType === 'BOOKING'"
+                          [class.text-[#166534]]="e.entryType === 'BOOKING'"
+                          [class.bg-red-50]="e.entryType === 'REFUND_ADJUSTMENT'"
+                          [class.text-[#B91C1C]]="e.entryType === 'REFUND_ADJUSTMENT'"
+                        >
+                          {{ e.entryType }}
+                        </span>
+                      </td>
+                      <td class="tabular-nums px-3 py-3.5 text-right">{{ sumInr(e.platformCommission, e.gstOnCommission) | inr:2 }}</td>
+                      <td class="tabular-nums px-3 py-3.5 text-right">{{ e.tcsDeducted | inr:2 }}</td>
+                      <td class="tabular-nums px-3 py-3.5 text-right font-semibold text-[#1C1917]">{{ e.netOwnerPayout | inr:2 }}</td>
+                      <td class="px-3 py-3.5">
+                        <span
+                          class="inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
+                          [class.bg-emerald-50]="e.settlementStatus === 'SETTLED'"
+                          [class.text-[#166534]]="e.settlementStatus === 'SETTLED'"
+                          [class.bg-[#FEF3C7]]="e.settlementStatus !== 'SETTLED'"
+                          [class.text-[#B45309]]="e.settlementStatus !== 'SETTLED'"
+                        >
+                          {{ e.settlementStatus }}
+                        </span>
+                        @if (e.settlementReference) {
+                          <span class="ml-1.5 font-mono text-[11px] text-[#57534E]">({{ e.settlementReference }})</span>
+                        }
+                      </td>
+                      <td class="px-3 py-3.5">
                         @if (e.settlementStatus === 'PENDING') {
                           <button
                             mat-stroked-button
@@ -168,23 +195,23 @@ import { AdminApiService } from './admin-api.service';
 
               @if (gstr8(); as g) {
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                  <mat-card class="luxury-card p-4">
+                  <mat-card class="luxury-card border-t-2 border-t-[#1F3A32] p-4">
                     <span class="eyebrow-luxury text-[10px]">Section 52 Supplies</span>
                     <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#1C1917]">{{ g.totalTaxableSupplies | inr:2 }}</p>
                   </mat-card>
-                  <mat-card class="luxury-card p-4">
+                  <mat-card class="luxury-card border-t-2 border-t-[#D6CDC0] p-4">
                     <span class="eyebrow-luxury text-[10px]">IGST TCS (0.5%)</span>
                     <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#1C1917]">{{ g.totalIgstTcs | inr:2 }}</p>
                   </mat-card>
-                  <mat-card class="luxury-card p-4">
+                  <mat-card class="luxury-card border-t-2 border-t-[#D6CDC0] p-4">
                     <span class="eyebrow-luxury text-[10px]">CGST TCS (0.25%)</span>
                     <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#1C1917]">{{ g.totalCgstTcs | inr:2 }}</p>
                   </mat-card>
-                  <mat-card class="luxury-card p-4">
+                  <mat-card class="luxury-card border-t-2 border-t-[#D6CDC0] p-4">
                     <span class="eyebrow-luxury text-[10px]">SGST TCS (0.25%)</span>
                     <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#1C1917]">{{ g.totalSgstTcs | inr:2 }}</p>
                   </mat-card>
-                  <mat-card class="luxury-card p-4">
+                  <mat-card class="luxury-card border-t-2 border-t-[#166534] bg-[#F2ECE4]/45 p-4">
                     <span class="eyebrow-luxury text-[10px]">Total TCS Collected</span>
                     <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#166534]" data-testid="gstr8-total-tcs">{{ g.totalTcsDeducted | inr:2 }}</p>
                   </mat-card>
@@ -278,6 +305,9 @@ import { AdminApiService } from './admin-api.service';
 export class AdminFinancePageComponent implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly financeLoad$ = new Subject<string>();
+  private activeMonthKey: string | null = null;
 
   readonly sumInr = sumInr;
   readonly loading = signal(true);
@@ -292,31 +322,69 @@ export class AdminFinancePageComponent implements OnInit {
   settleRef = '';
   selectedMonth = currentMonthLocalIso();
 
+  constructor() {
+    this.financeLoad$
+      .pipe(
+        switchMap((month) => {
+          const m = month || undefined;
+          return forkJoin({
+            ledger: this.api.listFinanceLedger(m).pipe(
+              catchError((err) => {
+                this.errorMsg.set(parseProblemError(err, 'Failed loading ledger').message);
+                return of<PayoutLedgerEntryDto[] | null>(null);
+              }),
+            ),
+            gstr8: this.api.getGstr8(m).pipe(
+              catchError((err) => {
+                this.toast.error(parseProblemError(err, 'Failed loading GSTR-8').message);
+                return of<Gstr8ReportResponse | null>(null);
+              }),
+            ),
+            invoices: this.api.listInvoices(m).pipe(
+              catchError((err) => {
+                this.toast.error(parseProblemError(err, 'Failed loading invoices').message);
+                return of<InvoiceSummaryDto[] | null>(null);
+              }),
+            ),
+          });
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(({ ledger, gstr8, invoices }) => {
+        if (ledger !== null) {
+          this.ledger.set(ledger);
+        }
+        if (gstr8 !== null) {
+          this.gstr8.set(gstr8);
+        }
+        if (invoices !== null) {
+          this.invoices.set(invoices);
+        }
+        this.loading.set(false);
+      });
+  }
+
   ngOnInit(): void {
     this.loadAll();
   }
 
+  onMonthChange(month: string): void {
+    if (month && !/^\d{4}-\d{2}$/.test(month)) {
+      return;
+    }
+    const nextMonth = month || '';
+    if (nextMonth === this.selectedMonth && this.activeMonthKey === nextMonth) {
+      return;
+    }
+    this.selectedMonth = nextMonth;
+    this.loadAll();
+  }
+
   loadAll(): void {
+    this.activeMonthKey = this.selectedMonth;
+    this.errorMsg.set(null);
     this.loading.set(true);
-    const m = this.selectedMonth || undefined;
-    this.api.listFinanceLedger(m).subscribe({
-      next: (rows) => {
-        this.ledger.set(rows);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        this.loading.set(false);
-        this.errorMsg.set(parseProblemError(err, 'Failed loading ledger').message);
-      },
-    });
-    this.api.getGstr8(m).subscribe({
-      next: (rep) => this.gstr8.set(rep),
-      error: (err) => this.toast.error(parseProblemError(err, 'Failed loading GSTR-8').message),
-    });
-    this.api.listInvoices(m).subscribe({
-      next: (invs) => this.invoices.set(invs),
-      error: (err) => this.toast.error(parseProblemError(err, 'Failed loading invoices').message),
-    });
+    this.financeLoad$.next(this.selectedMonth);
   }
 
   settle(entry: PayoutLedgerEntryDto): void {

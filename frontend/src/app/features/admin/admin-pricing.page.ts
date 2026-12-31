@@ -2,8 +2,6 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import {
   InrCurrencyPipe,
   PricingOverrideDto,
@@ -20,7 +18,7 @@ import { AdminApiService } from './admin-api.service';
 
 @Component({
   selector: 'app-admin-pricing',
-  imports: [FormsModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, InrCurrencyPipe],
+  imports: [FormsModule, MatButtonModule, MatCardModule, InrCurrencyPipe],
   template: `
     <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
       <div class="border-b border-[#E7E0D6] pb-5">
@@ -156,9 +154,9 @@ import { AdminApiService } from './admin-api.service';
               </button>
             </form>
 
-            <div class="mt-4 space-y-2 text-xs">
+            <div class="mt-4 space-y-2.5 text-xs">
               @for (ov of pricingOverrides(); track ov.id) {
-                <div class="flex items-center justify-between gap-2 rounded border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2">
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3.5 py-2.5">
                   <span class="tabular-nums text-[#1C1917]">
                     {{ ov.startDate }} → {{ ov.endDate }} · <strong>{{ ov.nightlyPrice | inr }}</strong> (min {{ ov.minNights }}n) ·
                     {{ ov.label || 'Override' }}
@@ -182,33 +180,33 @@ import { AdminApiService } from './admin-api.service';
             </div>
             <form (ngSubmit)="saveTaxRule()" class="mt-4 grid gap-3">
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <mat-form-field appearance="outline">
-                  <mat-label>Min Tariff (₹)</mat-label>
-                  <input matInput type="number" name="minTariff" [(ngModel)]="taxForm.minNightlyTariff" />
-                </mat-form-field>
-                <mat-form-field appearance="outline">
-                  <mat-label>Max Tariff (₹)</mat-label>
-                  <input matInput type="number" name="maxTariff" [(ngModel)]="taxForm.maxNightlyTariff" />
-                </mat-form-field>
-                <mat-form-field appearance="outline">
-                  <mat-label>GST %</mat-label>
-                  <input matInput type="number" name="gstPct" [(ngModel)]="taxForm.gstPct" />
-                </mat-form-field>
+                <div>
+                  <label for="tax-min-tariff" class="luxury-label">Min Tariff (₹)</label>
+                  <input id="tax-min-tariff" type="number" name="minTariff" [(ngModel)]="taxForm.minNightlyTariff" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label for="tax-max-tariff" class="luxury-label">Max Tariff (₹)</label>
+                  <input id="tax-max-tariff" type="number" name="maxTariff" [(ngModel)]="taxForm.maxNightlyTariff" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label for="tax-gst-pct" class="luxury-label">GST %</label>
+                  <input id="tax-gst-pct" type="number" name="gstPct" [(ngModel)]="taxForm.gstPct" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                </div>
               </div>
               <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <mat-form-field appearance="outline">
-                  <mat-label>Effective From</mat-label>
-                  <input matInput type="date" name="taxEffFrom" [(ngModel)]="taxForm.effectiveFrom" />
-                </mat-form-field>
-                <mat-form-field appearance="outline">
-                  <mat-label>Effective To (Optional)</mat-label>
-                  <input matInput type="date" name="taxEffTo" [(ngModel)]="taxForm.effectiveTo" />
-                </mat-form-field>
+                <div>
+                  <label for="tax-eff-from" class="luxury-label">Effective From</label>
+                  <input id="tax-eff-from" type="date" name="taxEffFrom" [(ngModel)]="taxForm.effectiveFrom" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label for="tax-eff-to" class="luxury-label">Effective To (Optional)</label>
+                  <input id="tax-eff-to" type="date" name="taxEffTo" [(ngModel)]="taxForm.effectiveTo" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                </div>
               </div>
-              <mat-form-field appearance="outline">
-                <mat-label>Description</mat-label>
-                <input matInput name="taxDesc" [(ngModel)]="taxForm.description" />
-              </mat-form-field>
+              <div>
+                <label for="tax-desc" class="luxury-label">Description</label>
+                <input id="tax-desc" type="text" name="taxDesc" [(ngModel)]="taxForm.description" class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
+              </div>
               <button mat-flat-button color="primary" type="submit" [disabled]="saving()" class="!rounded-full">
                 {{ editingTaxRuleId() ? 'Update Tax Slab' : 'Save Tax Slab' }}
               </button>

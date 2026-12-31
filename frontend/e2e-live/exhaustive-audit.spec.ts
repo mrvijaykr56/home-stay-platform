@@ -155,9 +155,16 @@ function attachStrictMonitor(page: Page, roleLabel: string): StrictMonitor {
 
   page.on('requestfailed', (req) => {
     const errText = req.failure()?.errorText ?? 'unknown';
+    const isMediaStreamAbort = req.resourceType() === 'media' || /\.(mp4|webm)(\?|$)/i.test(req.url());
     const isCancelledSearch =
       errText === 'net::ERR_ABORTED' &&
-      (req.url().includes('/api/v1/properties') || req.url().includes('/api/v1/bookings/quote'));
+      (isMediaStreamAbort ||
+        req.url().includes('/api/v1/bookings/quote') ||
+        (req.method() === 'GET' &&
+          (req.url().includes('/api/v1/properties') ||
+            req.url().includes('/api/v1/owner/calendar') ||
+            req.url().includes('/api/v1/owner/payouts') ||
+            req.url().includes('/api/v1/admin/finance/'))));
     if (!isCancelledSearch && !(allowedOnce && errText === 'net::ERR_INTERNET_DISCONNECTED')) {
       violations.push(`[${roleLabel}] requestfailed: ${req.method()} ${req.url()} -> ${errText}`);
     }
@@ -606,8 +613,8 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await toastItem.getByRole('button', { name: 'Dismiss notification' }).click();
       await expect(page.getByTestId('guest-footer-whatsapp')).toHaveAttribute('href', /wa\.me/);
       await expect(page.getByRole('link', { name: 'Explore All Estates' })).toHaveAttribute('href', '/stays/all');
-      await expect(page.getByRole('link', { name: 'List Your Home (Owners)' })).toHaveAttribute('href', /owner/);
-      await expect(page.getByRole('link', { name: 'Caretaker Ops Portal' })).toHaveAttribute('href', /ops/);
+      await expect(page.getByRole('link', { name: 'List Your Home (Homeowners)' })).toHaveAttribute('href', /\/partner\/login.*owner/);
+      await expect(page.getByRole('link', { name: 'Partner & Estate Portal' })).toHaveAttribute('href', /\/partner\/login/);
       if (!isMobile) {
         await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Destinations' })).toHaveAttribute('href', '/stays/all');
         await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Collections' })).toHaveAttribute('href', '/#collections');
@@ -698,20 +705,20 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
 
       await page.getByRole('button', { name: 'Open photo 2 of Nanda Skyglass Chalet' }).click();
       await expect(page.getByTestId('pdp-lightbox-modal')).toBeVisible();
-      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText('2 / 5');
+      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText(/\b2 \/ \d+/);
       await page.getByTestId('lightbox-close-btn').click();
       await expect(page.getByTestId('pdp-lightbox-modal')).toBeHidden();
 
       // Lightbox controls + thumbnail strip + touch swipe + keyboard arrows + Escape
       await page.getByTestId('pdp-view-all-photos-btn').click();
       await expect(page.getByTestId('pdp-lightbox-modal')).toBeVisible();
-      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText('1 / 5');
+      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText(/\b1 \/ \d+/);
       await page.getByTestId('lightbox-next-btn').click();
-      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText('2 / 5');
+      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText(/\b2 \/ \d+/);
       await page.getByTestId('lightbox-prev-btn').click();
-      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText('1 / 5');
+      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText(/\b1 \/ \d+/);
       await page.getByTestId('pdp-lightbox-modal').getByRole('button', { name: /View photo 3/i }).click();
-      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText('3 / 5');
+      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText(/\b3 \/ \d+/);
       await page.getByTestId('pdp-lightbox-modal').evaluate((el) => {
         const stage = el.querySelector('.flex-1') ?? el;
         const startEv = new Event('touchstart', { bubbles: true }) as unknown as Record<string, unknown>;
@@ -721,11 +728,11 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
         endEv['changedTouches'] = [{ clientX: 140 }];
         stage.dispatchEvent(endEv as unknown as Event);
       });
-      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText('4 / 5');
+      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText(/\b4 \/ \d+/);
       await page.keyboard.press('ArrowLeft');
-      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText('3 / 5');
+      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText(/\b3 \/ \d+/);
       await page.keyboard.press('ArrowRight');
-      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText('4 / 5');
+      await expect(page.getByTestId('pdp-lightbox-modal')).toContainText(/\b4 \/ \d+/);
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('pdp-lightbox-modal')).toBeHidden();
 
@@ -878,21 +885,15 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await page.getByTestId('kyc-submit-btn').click();
       await expect(page.getByTestId('kyc-uploaded-list')).toContainText('Devika Pant');
 
-      // Check GuestShell header logout button -> lands on '/' with Sign In link -> click Sign In -> /login
+      // Check GuestShell header logout button -> lands on '/' with Sign In link -> click Sign In -> pure Guest /login
       await expect(page.getByRole('link', { name: 'Explore More Estates →' })).toBeVisible();
       await page.getByTestId('guest-logout-btn').click();
       await expect(page).toHaveURL(`${WEB_BASE}/`);
       await expect(page.getByTestId('guest-login-link')).toBeVisible();
       await page.getByTestId('guest-login-link').click();
-      await expect(page).toHaveURL(/\/login/);
-      await page.getByTestId('login-tab-password').click();
-      monitor.allowNextHttpError((url, status) => url.includes('/api/v1/auth/login') && status === 401);
-      await page.getByTestId('login-email-input').fill(ADMIN_EMAIL);
-      await page.getByTestId('login-password-input').fill('WrongPassword99!');
-      await page.getByTestId('login-password-submit').click();
-      await expect(page.getByTestId('login-error')).toBeVisible();
-      monitor.allowNextHttpError(() => false);
-      await page.getByTestId('login-tab-otp').click();
+      await expect(page).toHaveURL(/\/login$/);
+      await expect(page.getByTestId('login-tab-password')).toHaveCount(0);
+      await expect(page.locator('main')).not.toContainText(/Caretaker|Super Admin|Homeowner/i);
       await expect(page.getByTestId('login-phone-input')).toBeVisible();
 
       // Sign in as Guest again to test Unauthorized + Missing Checkout Params cleanly
@@ -1027,7 +1028,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       });
 
       // Owner login -> unauthorized check on /admin -> Dashboard -> 2-Click Calendar -> Payouts
-      await ownerPage.goto(`${WEB_BASE}/login`);
+      await ownerPage.goto(`${WEB_BASE}/partner/login`);
       await ownerPage.getByTestId('login-tab-password').click();
       await ownerPage.getByTestId('login-email-input').fill('owner.mukteshwar@homestay.local');
       await ownerPage.getByTestId('login-password-input').fill(ADMIN_PASSWORD);
@@ -1066,8 +1067,9 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
 
       await ownerPage.getByRole('link', { name: 'Payout Statements' }).click();
       await expect(ownerPage).toHaveURL(/\/owner\/payouts/);
-      await ownerPage.waitForLoadState('networkidle');
+      await expect(ownerPage.getByTestId('owner-net-total')).toBeVisible();
       await ownerPage.locator('#payout-month').fill(todayIso.slice(0, 7));
+      await expect(ownerPage.getByTestId('owner-net-total')).toBeVisible();
       await ownerPage.waitForLoadState('networkidle');
       const [csvDl] = await Promise.all([
         ownerPage.waitForEvent('download'),
@@ -1085,10 +1087,11 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(ownerPage.getByRole('link', { name: 'Payout Statements' })).toHaveAttribute('href', '/owner/payouts');
       await expect(ownerPage.getByRole('link', { name: 'Storefront' })).toHaveAttribute('href', '/');
       await ownerPage.getByTestId('owner-logout-btn').click();
-      await expect(ownerPage).toHaveURL(/\/login/);
+      await expect(ownerPage).toHaveURL(/\/partner\/login/);
 
       // Caretaker Ops Today -> Signed URL -> Check-in -> Offline Inspection Queue -> Online Sync -> Departures Link -> Checkout Inspection
-      await opsPage.goto(`${WEB_BASE}/login`);
+      await opsPage.goto(`${WEB_BASE}/partner/login`);
+      await opsPage.getByTestId('login-tab-otp').click();
       await opsPage.getByTestId('login-phone-input').fill(caretakerPhone);
       await opsPage.getByTestId('login-otp-submit').click();
       await expect(opsPage.getByTestId('login-otp-input')).toBeVisible();
@@ -1181,10 +1184,11 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(opsPage).toHaveURL(/\/ops\/today/);
       await opsPage.waitForLoadState('networkidle');
       await opsPage.getByRole('main').getByRole('button', { name: 'Sign Out' }).click();
-      await expect(opsPage).toHaveURL(/\/login/);
+      await expect(opsPage).toHaveURL(/\/partner\/login/);
 
       // Re-sign-in briefly to also exercise OpsShell header Sign Out (ops-logout-btn)
       resetOtpRedisKeys(caretakerPhone);
+      await opsPage.getByTestId('login-tab-otp').click();
       await opsPage.getByTestId('login-phone-input').fill(caretakerPhone);
       await opsPage.getByTestId('login-otp-submit').click();
       await expect(opsPage.getByTestId('login-otp-input')).toBeVisible();
@@ -1194,7 +1198,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(opsPage).toHaveURL(/\/ops\/today/);
       await opsPage.waitForLoadState('networkidle');
       await opsPage.getByTestId('ops-logout-btn').click();
-      await expect(opsPage).toHaveURL(/\/login/);
+      await expect(opsPage).toHaveURL(/\/partner\/login/);
 
       ownerMonitor.assertClean('desktop-owner');
       opsMonitor.assertClean('mobile-ops');
@@ -1221,16 +1225,22 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
     const monitor = attachStrictMonitor(adminPage, 'admin-crud');
 
     try {
-      await adminPage.goto(`${WEB_BASE}/login`);
+      await adminPage.goto(`${WEB_BASE}/partner/login`);
       await adminPage.getByTestId('login-tab-password').click();
+      monitor.allowNextHttpError((url, status) => url.includes('/api/v1/auth/login') && status === 401);
+      await adminPage.getByTestId('login-email-input').fill(ADMIN_EMAIL);
+      await adminPage.getByTestId('login-password-input').fill('WrongPassword99!');
+      await adminPage.getByTestId('login-password-submit').click();
+      await expect(adminPage.getByTestId('login-error')).toBeVisible();
+      monitor.allowNextHttpError(() => false);
       await adminPage.getByTestId('login-email-input').fill(ADMIN_EMAIL);
       await adminPage.getByTestId('login-password-input').fill(ADMIN_PASSWORD);
       await adminPage.getByTestId('login-password-submit').click();
       await expect(adminPage).toHaveURL(/\/admin\/properties/);
       await adminPage.waitForLoadState('networkidle');
 
-      // Revisit /login while signed in -> Open Workspace & Tab switches
-      await adminPage.goto(`${WEB_BASE}/login`);
+      // Revisit /partner/login while signed in -> Open Workspace & Tab switches
+      await adminPage.goto(`${WEB_BASE}/partner/login`);
       await expect(adminPage.getByTestId('already-signed-in-banner')).toBeVisible();
       await adminPage.getByTestId('login-continue-workspace-btn').click();
       await expect(adminPage).toHaveURL(/\/admin\/properties/);
@@ -1296,6 +1306,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(unitsTab.getByRole('button', { name: 'New Unit' })).toBeHidden();
       await unitsTab.getByRole('button', { name: 'Edit' }).first().click();
       await unitsTab.getByRole('button', { name: 'Update Unit' }).click();
+      await expect(unitsTab.getByRole('button', { name: 'Add Unit' })).toBeVisible();
       await unitsTab.getByRole('button', { name: 'Disable' }).first().click();
       await unitsTab.getByRole('button', { name: 'Enable' }).first().click();
 
@@ -1307,6 +1318,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(unitsTab.getByRole('button', { name: 'New Plan' })).toBeHidden();
       await unitsTab.getByRole('button', { name: 'Edit' }).last().click();
       await unitsTab.getByRole('button', { name: 'Update Meal Plan' }).click();
+      await expect(unitsTab.getByRole('button', { name: 'Add Meal Plan' })).toBeVisible();
       await unitsTab.getByRole('button', { name: 'Disable' }).last().click();
       await unitsTab.getByRole('button', { name: 'Enable' }).last().click();
       await unitsTab.getByTestId('media-file-input').setInputFiles({
@@ -1360,7 +1372,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await adminPage.locator('#ov-min').fill('2');
       await adminPage.locator('#ov-label').fill('E2E Audit Override');
       await adminPage.getByTestId('override-submit-btn').click();
-      const ovRow = adminPage.locator('div.rounded.border', { hasText: 'E2E Audit Override' }).first();
+      const ovRow = adminPage.locator('div.rounded-xl', { hasText: 'E2E Audit Override' }).first();
       await expect(ovRow).toBeVisible();
 
       monitor.allowNextHttpError((url, status) => url.includes('/pricing-overrides') && status === 409);
@@ -1512,7 +1524,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(adminPage.getByTestId('prop-owner-id')).toBeVisible();
       await adminPage.waitForLoadState('networkidle');
       await adminPage.getByTestId('admin-logout-btn').click();
-      await expect(adminPage).toHaveURL(/\/login/);
+      await expect(adminPage).toHaveURL(/\/partner\/login/);
       await adminPage.getByTestId('login-tab-password').click();
       await adminPage.getByTestId('login-email-input').fill(ADMIN_EMAIL);
       await adminPage.getByTestId('login-password-input').fill(ADMIN_PASSWORD);
@@ -1520,9 +1532,10 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(adminPage).toHaveURL(/\/admin\/properties/);
       await expect(adminPage.getByTestId('prop-owner-id')).toBeVisible();
       await adminPage.waitForLoadState('networkidle');
-      await adminPage.goto(`${WEB_BASE}/login`);
+      await adminPage.goto(`${WEB_BASE}/partner/login`);
       await expect(adminPage.getByTestId('login-switch-account-btn')).toBeVisible();
       await adminPage.getByTestId('login-switch-account-btn').click();
+      await adminPage.getByTestId('login-tab-otp').click();
       await expect(adminPage.getByTestId('login-phone-input')).toBeVisible();
       cleanupSyntheticBookingsByPhones([waGuestPhone, settleGuestPhone]);
 

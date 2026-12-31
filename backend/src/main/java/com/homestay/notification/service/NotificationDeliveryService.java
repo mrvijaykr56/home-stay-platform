@@ -70,13 +70,16 @@ public class NotificationDeliveryService {
 			}
 			apiBody.put("type", "text");
 			apiBody.put("text", Map.of("body", body));
-			restClient.post()
+			var waResp = restClient.post()
 					.uri(safeTarget)
 					.header("Authorization", "Bearer " + properties.getWhatsappApiToken())
 					.contentType(MediaType.APPLICATION_JSON)
 					.body(apiBody)
 					.retrieve()
 					.toBodilessEntity();
+			if (!waResp.getStatusCode().is2xxSuccessful()) {
+				throw new IllegalStateException("WhatsApp API rejected with status " + waResp.getStatusCode());
+			}
 		}
 		record("WHATSAPP", eventType, body, payload);
 		log.info("[WHATSAPP DISPATCH] event={} bookingCode={}", eventType, safeStr(payload.get("bookingCode"), ""));
@@ -84,9 +87,43 @@ public class NotificationDeliveryService {
 
 	public void sendEmail(String eventType, Map<String, Object> payload) {
 		String body = renderTemplate("EMAIL", eventType, payload);
+		Object guestEmailObj = payload.get("guestEmail");
+		String recipient = guestEmailObj != null ? String.valueOf(guestEmailObj).trim() : "";
+		if (properties.hasEmailApiConfigured() && !recipient.isBlank()) {
+			URI safeTarget = OutboundUrlValidator.validateExternalUrl(
+					properties.getEmailApiUrl(), allowLocalTestLoopback, "app.notification.email-api-url");
+			Map<String, Object> apiBody = new LinkedHashMap<>();
+			apiBody.put("from", properties.getEmailFrom());
+			apiBody.put("to", recipient);
+			apiBody.put("subject", renderEmailSubject(eventType, payload));
+			apiBody.put("text", body);
+			var emailResp = restClient.post()
+					.uri(safeTarget)
+					.header("Authorization", "Bearer " + properties.getEmailApiKey())
+					.contentType(MediaType.APPLICATION_JSON)
+					.body(apiBody)
+					.retrieve()
+					.toBodilessEntity();
+			if (!emailResp.getStatusCode().is2xxSuccessful()) {
+				throw new IllegalStateException("Email API rejected with status " + emailResp.getStatusCode());
+			}
+		}
 		record("EMAIL", eventType, body, payload);
 		log.info("[EMAIL DISPATCH] from={} event={} bookingCode={}",
 				properties.getEmailFrom(), eventType, safeStr(payload.get("bookingCode"), ""));
+	}
+
+	private static String renderEmailSubject(String eventType, Map<String, Object> payload) {
+		String bookingCode = safeStr(payload.get("bookingCode"), "");
+		String suffix = bookingCode.isBlank() ? "" : " (" + bookingCode + ")";
+		return switch (eventType) {
+			case "BOOKING_CONFIRMED" -> "Haven & Hearth — Reservation Confirmed" + suffix;
+			case "WHATSAPP_PAYMENT_LINK_CREATED" -> "Haven & Hearth — Reservation Payment Link" + suffix;
+			case "BOOKING_CANCELLED" -> "Haven & Hearth — Cancellation & Refund Update" + suffix;
+			case "CHECKIN_COMPLETED" -> "Haven & Hearth — Welcome & Check-In Recorded" + suffix;
+			case "CHECKOUT_COMPLETED" -> "Haven & Hearth — Checkout Completed" + suffix;
+			default -> "Haven & Hearth — Notification" + suffix;
+		};
 	}
 
 	public List<DispatchedNotification> getRecentDeliveries() {

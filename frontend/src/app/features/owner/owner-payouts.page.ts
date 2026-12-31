@@ -1,7 +1,9 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
 import {
   InrCurrencyPipe,
   OwnerPayoutSummaryResponse,
@@ -30,8 +32,10 @@ import { OwnerApiService } from './owner-api.service';
             <input
               id="payout-month"
               type="month"
-              [(ngModel)]="selectedMonth"
-              (ngModelChange)="loadPayouts()"
+              [ngModel]="selectedMonth"
+              (ngModelChange)="onMonthChange($event)"
+              (change)="onMonthChange($any($event.target).value)"
+              name="payoutMonth"
               class="luxury-input tabular-nums mt-1 bg-white px-3 py-2 text-sm"
             />
           </div>
@@ -59,46 +63,46 @@ import { OwnerApiService } from './owner-api.service';
           <div class="h-44 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
         </div>
       } @else if (summary(); as s) {
-        <div class="mb-6 grid gap-4 sm:grid-cols-4">
-          <mat-card class="luxury-card p-5">
+        <div class="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <mat-card class="luxury-card border-t-2 border-t-[#1F3A32] p-5">
             <span class="eyebrow-luxury text-[10px]">Gross Stay + Meals</span>
             <p class="tabular-nums mt-2 font-display text-2xl font-semibold text-[#1C1917]">{{ sumInr(s.totalGrossTariff, s.totalMealRevenue) | inr }}</p>
           </mat-card>
-          <mat-card class="luxury-card p-5">
+          <mat-card class="luxury-card border-t-2 border-t-[#D6CDC0] p-5">
             <span class="eyebrow-luxury text-[10px]">Platform Fee + 18% GST</span>
             <p class="tabular-nums mt-2 font-display text-2xl font-semibold text-[#1C1917]">{{ sumInr(s.totalCommission, s.totalGstOnCommission) | inr }}</p>
           </mat-card>
-          <mat-card class="luxury-card p-5">
+          <mat-card class="luxury-card border-t-2 border-t-[#9A4E2A] p-5">
             <span class="eyebrow-luxury text-[10px]">Section 52 TCS (0.5%)</span>
             <p class="tabular-nums mt-2 font-display text-2xl font-semibold text-[#1C1917]">{{ s.totalTcsDeducted | inr }}</p>
           </mat-card>
-          <mat-card class="luxury-card p-5">
+          <mat-card class="luxury-card border-t-2 border-t-[#166534] bg-[#F2ECE4]/45 p-5">
             <span class="eyebrow-luxury text-[10px]">Net Payout (Settled / Pending)</span>
             <p class="tabular-nums mt-2 font-display text-2xl font-semibold text-[#166534]" data-testid="owner-net-total">{{ s.totalNetPayout | inr }}</p>
             <p class="tabular-nums mt-1 text-[11px] text-[#57534E]">Settled: {{ s.settledPayout | inr }} · Pending: {{ s.pendingPayout | inr }}</p>
           </mat-card>
         </div>
 
-        <mat-card tabindex="0" role="region" aria-label="Owner payout ledger table" class="luxury-card min-w-0 overflow-x-auto p-5">
+        <mat-card tabindex="0" role="region" aria-label="Owner payout ledger table" class="luxury-card min-w-0 overflow-x-auto p-5 sm:p-6">
           <table class="w-full text-left text-xs">
             <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
               <tr>
-                <th class="px-2 py-2.5">Booking</th>
-                <th class="px-2 py-2.5">Property</th>
-                <th class="px-2 py-2.5">Type</th>
-                <th class="px-2 py-2.5 text-right">Tariff+Meals</th>
-                <th class="px-2 py-2.5 text-right">Fee+GST</th>
-                <th class="px-2 py-2.5 text-right">TCS</th>
-                <th class="px-2 py-2.5 text-right">Net Payout</th>
-                <th class="px-2 py-2.5">Status</th>
+                <th class="px-3 py-3">Booking</th>
+                <th class="px-3 py-3">Property</th>
+                <th class="px-3 py-3">Type</th>
+                <th class="px-3 py-3 text-right">Tariff+Meals</th>
+                <th class="px-3 py-3 text-right">Fee+GST</th>
+                <th class="px-3 py-3 text-right">TCS</th>
+                <th class="px-3 py-3 text-right">Net Payout</th>
+                <th class="px-3 py-3">Status</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[#E7E0D6]">
               @for (e of s.entries; track e.id) {
-                <tr class="hover:bg-[#FAF8F5]/70">
-                  <td class="tabular-nums px-2 py-3 font-semibold text-[#1C1917]">{{ e.bookingCode }}</td>
-                  <td class="px-2 py-3 text-[#57534E]">{{ e.propertyName }}</td>
-                  <td class="px-2 py-3">
+                <tr class="transition hover:bg-[#FAF8F5]/80">
+                  <td class="tabular-nums px-3 py-3.5 font-semibold text-[#1C1917]">{{ e.bookingCode }}</td>
+                  <td class="px-3 py-3.5 text-[#57534E]">{{ e.propertyName }}</td>
+                  <td class="px-3 py-3.5">
                     <span
                       class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
                       [class.bg-emerald-50]="e.entryType === 'BOOKING'"
@@ -109,14 +113,22 @@ import { OwnerApiService } from './owner-api.service';
                       {{ e.entryType }}
                     </span>
                   </td>
-                  <td class="tabular-nums px-2 py-3 text-right">{{ sumInr(e.grossTariff, e.mealRevenue) | inr }}</td>
-                  <td class="tabular-nums px-2 py-3 text-right">{{ sumInr(e.platformCommission, e.gstOnCommission) | inr }}</td>
-                  <td class="tabular-nums px-2 py-3 text-right">{{ e.tcsDeducted | inr }}</td>
-                  <td class="tabular-nums px-2 py-3 text-right font-semibold text-[#1C1917]">{{ e.netOwnerPayout | inr }}</td>
-                  <td class="px-2 py-3">
-                    <span class="font-medium">{{ e.settlementStatus }}</span>
+                  <td class="tabular-nums px-3 py-3.5 text-right">{{ sumInr(e.grossTariff, e.mealRevenue) | inr }}</td>
+                  <td class="tabular-nums px-3 py-3.5 text-right">{{ sumInr(e.platformCommission, e.gstOnCommission) | inr }}</td>
+                  <td class="tabular-nums px-3 py-3.5 text-right">{{ e.tcsDeducted | inr }}</td>
+                  <td class="tabular-nums px-3 py-3.5 text-right font-semibold text-[#1C1917]">{{ e.netOwnerPayout | inr }}</td>
+                  <td class="px-3 py-3.5">
+                    <span
+                      class="inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
+                      [class.bg-emerald-50]="e.settlementStatus === 'SETTLED'"
+                      [class.text-[#166534]]="e.settlementStatus === 'SETTLED'"
+                      [class.bg-[#FEF3C7]]="e.settlementStatus !== 'SETTLED'"
+                      [class.text-[#B45309]]="e.settlementStatus !== 'SETTLED'"
+                    >
+                      {{ e.settlementStatus }}
+                    </span>
                     @if (e.settlementReference) {
-                      <span class="ml-1 text-[#57534E]">({{ e.settlementReference }})</span>
+                      <span class="ml-1.5 font-mono text-[11px] text-[#57534E]">({{ e.settlementReference }})</span>
                     }
                   </td>
                 </tr>
@@ -135,6 +147,9 @@ import { OwnerApiService } from './owner-api.service';
 export class OwnerPayoutsPageComponent implements OnInit {
   private readonly api = inject(OwnerApiService);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly payoutsLoad$ = new Subject<string>();
+  private activeMonthKey: string | null = null;
 
   readonly sumInr = sumInr;
   readonly loading = signal(true);
@@ -142,22 +157,47 @@ export class OwnerPayoutsPageComponent implements OnInit {
   readonly errorMsg = signal<string | null>(null);
   selectedMonth = '';
 
+  constructor() {
+    this.payoutsLoad$
+      .pipe(
+        switchMap((month) =>
+          this.api.getPayouts(month || undefined).pipe(
+            catchError((err) => {
+              this.loading.set(false);
+              this.errorMsg.set(parseProblemError(err, 'Unable to load payout statements').message);
+              return EMPTY;
+            }),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((res) => {
+        this.summary.set(res);
+        this.loading.set(false);
+      });
+  }
+
   ngOnInit(): void {
     this.loadPayouts();
   }
 
+  onMonthChange(month: string): void {
+    if (month && !/^\d{4}-\d{2}$/.test(month)) {
+      return;
+    }
+    const nextMonth = month || '';
+    if (nextMonth === this.selectedMonth && this.activeMonthKey === nextMonth) {
+      return;
+    }
+    this.selectedMonth = nextMonth;
+    this.loadPayouts();
+  }
+
   loadPayouts(): void {
+    this.activeMonthKey = this.selectedMonth;
+    this.errorMsg.set(null);
     this.loading.set(true);
-    this.api.getPayouts(this.selectedMonth || undefined).subscribe({
-      next: (res) => {
-        this.summary.set(res);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        this.loading.set(false);
-        this.errorMsg.set(parseProblemError(err, 'Unable to load payout statements').message);
-      },
-    });
+    this.payoutsLoad$.next(this.selectedMonth);
   }
 
   downloadCsv(): void {

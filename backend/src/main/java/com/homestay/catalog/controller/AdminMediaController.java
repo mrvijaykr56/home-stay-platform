@@ -2,6 +2,7 @@ package com.homestay.catalog.controller;
 
 import com.homestay.catalog.dto.PropertyMediaResponse;
 import com.homestay.catalog.dto.PropertyMediaUpdateRequest;
+import com.homestay.catalog.enums.PropertyMediaType;
 import com.homestay.common.security.AuthenticatedUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
@@ -43,6 +44,16 @@ public class AdminMediaController {
 		return ResponseEntity.ok(mediaService.listByProperty(propertyId));
 	}
 
+	public ResponseEntity<PropertyMediaResponse> upload(
+			UUID propertyId,
+			MultipartFile file,
+			String caption,
+			int displayOrder,
+			boolean hero,
+			AuthenticatedUser actor) {
+		return upload(propertyId, file, caption, displayOrder, hero, PropertyMediaType.IMAGE, actor);
+	}
+
 	@PostMapping(value = "/properties/{propertyId}/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
 	public ResponseEntity<PropertyMediaResponse> upload(
 			@PathVariable UUID propertyId,
@@ -50,9 +61,10 @@ public class AdminMediaController {
 			@RequestParam(required = false) @Size(max = 200, message = "Caption must be at most 200 characters") String caption,
 			@RequestParam(defaultValue = "0") int displayOrder,
 			@RequestParam(defaultValue = "false") boolean hero,
+			@RequestParam(defaultValue = "IMAGE") PropertyMediaType mediaType,
 			@AuthenticationPrincipal AuthenticatedUser actor) {
 		return ResponseEntity.status(HttpStatus.CREATED)
-				.body(mediaService.upload(propertyId, file, caption, displayOrder, hero, actor.userId()));
+				.body(mediaService.upload(propertyId, file, mediaType, caption, displayOrder, hero, actor.userId()));
 	}
 
 	@PutMapping("/media/{mediaId}")

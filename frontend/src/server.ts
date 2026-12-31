@@ -5,7 +5,8 @@ import {
   writeResponseToNodeResponse,
 } from '@angular/ssr/node';
 import express from 'express';
-import { existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { join } from 'node:path';
@@ -18,41 +19,71 @@ const app = express();
 app.disable('x-powered-by');
 const angularApp = new AngularNodeAppEngine();
 
-const localHttpImgSrc =
+const localHttpConnectSrc =
   upstreamBase.protocol === 'http:' &&
   (upstreamBase.hostname === 'localhost' || upstreamBase.hostname === '127.0.0.1')
     ? ` http://localhost:${upstreamBase.port || '8080'} http://127.0.0.1:${upstreamBase.port || '8080'}`
     : '';
 
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "base-uri 'self'",
-  "object-src 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'self'",
-  "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
-  "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: https:${localHttpImgSrc}`,
-  "font-src 'self' data:",
-  `connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com${localHttpImgSrc}`,
-  "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
-].join('; ');
+const externalMediaOrigin = (() => {
+  const parts: string[] = [];
+  for (const key of ['PUBLIC_MEDIA_ORIGIN', 'R2_KYC_ORIGIN']) {
+    const configured = process.env[key]?.trim();
+    if (!configured) {
+      continue;
+    }
+    try {
+      parts.push(` ${new URL(configured).origin}`);
+    } catch {
+      // Ignore malformed origin env vars
+    }
+  }
+  return parts.join('');
+})();
+
+function buildContentSecurityPolicy(nonce?: string): string {
+  const nonceSource = nonce ? ` 'nonce-${nonce}'` : '';
+  return [
+    "default-src 'self'",
+    "base-uri 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "form-action 'self'",
+    `script-src 'self'${nonceSource} https://checkout.razorpay.com`,
+    `style-src 'self'${nonceSource}`,
+    `img-src 'self' data: blob:${externalMediaOrigin}`,
+    `media-src 'self' blob:${externalMediaOrigin}`,
+    "font-src 'self' data:",
+    `connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com${localHttpConnectSrc}`,
+    "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
+  ].join('; ');
+}
+
+function applyNonceToHtml(html: string, nonce: string): string {
+  return html.replaceAll('__CSP_NONCE__', nonce);
+}
 
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader(
     'Permissions-Policy',
     'camera=(), microphone=(), geolocation=(), payment=(self "https://checkout.razorpay.com")',
   );
-  res.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
+  res.setHeader('Content-Security-Policy', buildContentSecurityPolicy());
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
   next();
+});
+
+app.get('/healthz', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).json({ status: 'ok' });
 });
 
 app.use(
@@ -63,7 +94,7 @@ app.use(
   }),
 );
 
-app.use(['/api', '/media/properties'], (req, res) => {
+app.use(['/api', '/media'], (req, res) => {
   if (/[\r\n]/.test(req.originalUrl)) {
     res.status(400).json({ title: 'Bad Request', status: 400, detail: 'Malformed request path' });
     return;
@@ -108,9 +139,14 @@ app.use(['/api', '/media/properties'], (req, res) => {
 
 // Serve client-only portal, checkout, and auth routes directly from index.csr.html
 // so SSR never injects modulepreload hints for restricted portal chunks prior to guard evaluation.
-app.get(/^\/(owner|ops|admin|checkout|bookings|login|unauthorized)(\/|$)/, (_req, res, next) => {
+app.get(/^\/(owner|ops|admin|checkout|bookings|login|partner|unauthorized)(\/|$)/, (_req, res, next) => {
   if (existsSync(csrIndexFile)) {
-    res.sendFile(csrIndexFile);
+    const nonce = randomBytes(16).toString('base64');
+    const html = readFileSync(csrIndexFile, 'utf8');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Content-Security-Policy', buildContentSecurityPolicy(nonce));
+    res.status(200).send(applyNonceToHtml(html, nonce));
     return;
   }
   next();
@@ -119,7 +155,29 @@ app.get(/^\/(owner|ops|admin|checkout|bookings|login|unauthorized)(\/|$)/, (_req
 app.use((req, res, next) => {
   angularApp
     .handle(req)
-    .then((response) => (response ? writeResponseToNodeResponse(response, res) : next()))
+    .then(async (response) => {
+      if (!response) {
+        return next();
+      }
+      const contentType = response.headers.get('content-type') ?? '';
+      if (!contentType.includes('text/html')) {
+        return writeResponseToNodeResponse(response, res);
+      }
+      const nonce = randomBytes(16).toString('base64');
+      res.status(response.status);
+      response.headers.forEach((value, key) => {
+        const lower = key.toLowerCase();
+        if (lower !== 'content-length' && lower !== 'content-security-policy' && lower !== 'x-powered-by') {
+          res.setHeader(key, value);
+        }
+      });
+      if (!response.headers.has('cache-control')) {
+        res.setHeader('Cache-Control', 'no-store');
+      }
+      res.setHeader('Content-Security-Policy', buildContentSecurityPolicy(nonce));
+      const rawHtml = await response.text();
+      res.send(applyNonceToHtml(rawHtml, nonce));
+    })
     .catch(next);
 });
 

@@ -3,12 +3,13 @@
 ## 3.1 Unified Application Sitemap (`http://localhost:4200`)
 
 ### 1. Public Guest Storefront & Shared Auth (SSR on SEO routes; CSR on interactive checkout/auth)
-- `/` Home (SSR): Hero search bar, curated destinations, trending villas, trust badges, WhatsApp Concierge.
-- `/stays/{city}` Destination SEO Page (SSR): Filter sidebar/sheet, villa cards with computed stay totals.
-- `/villa/{slug}` Property Detail Page (PDP, SSR): 5-photo bento gallery, amenities, Entire Villa vs. Room toggle, `meal_plans` selector, coupon input, sticky booking widget, house rules.
+- `/` Home (SSR): Auto-playing ambient hero showcase, glassmorphic search bar, curated destinations, trending villas with hover/toggle video previews & 360° tour badges, trust badges, WhatsApp Concierge.
+- `/stays/{city}` Destination SEO Page (SSR): Filter sidebar/sheet, villa cards with computed stay totals, inline gallery & video previews.
+- `/villa/{slug}` Property Detail Page (PDP, SSR): Asymmetric 5-photo bento gallery + interactive Video Tour & 360° Panoramic Tour modes, full-screen media lightbox, mountain transparency strip, Entire Villa vs. Room toggle, `meal_plans` selector, coupon input, sticky booking widget, house rules.
 - `/checkout/{holdId}` (CSR): Guest OTP sign-in, itemized GST & deposit summary, Razorpay checkout trigger.
 - `/bookings/{code}` (CSR): Payment status confirmation (with webhook polling), sequential GST invoice PDF download, Pre-arrival KYC ID upload.
-- `/login` (CSR): Unified Mobile OTP + Email/Password login with smart role routing (`ADMIN` -> `/admin`, `OWNER` -> `/owner`, `CARETAKER` -> `/ops`, `GUEST` -> `returnUrl` or `/`).
+- `/login` (CSR): Dedicated Guest passwordless Mobile OTP login (`GUEST` -> `returnUrl` or `/`).
+- `/partner/login` (CSR, lazy): Homeowner, Caretaker & Admin portal login (Email/Password for Owner & Admin; Mobile OTP tab for Caretaker) with server-side role auto-routing (`ADMIN` -> `/admin`, `OWNER` -> `/owner`, `CARETAKER` -> `/ops`).
 - `/unauthorized` (CSR): 403 Forbidden page when accessing a portal above current account permissions.
 
 ### 2. Homeowner Portal (`/owner/*` — Lazy-Loaded Client Portal)
@@ -22,7 +23,7 @@
 - `/ops/checkout/{bookingCode}` Room/pool turnover checklist, damage report + queued photo upload, mark `COMPLETED`.
 
 ### 4. Super Admin Console (`/admin/*` — Lazy-Loaded Client Console)
-- `/admin/properties` Onboarding wizard, Parent/Child `units`, `property_media` uploader (R2), `meal_plans`, `coupons`.
+- `/admin/properties` Onboarding wizard, Parent/Child `units`, `property_media` uploader (`IMAGE` / `PANORAMA_360` / `VIDEO` via R2), `meal_plans`, `coupons`.
 - `/admin/pricing` Weekday/weekend unit rates overview, `pricing_overrides` (festivals/long weekends), `tax_rules`.
 - `/admin/bookings` Unified reservations table, Manual WhatsApp Booking + Razorpay Payment Link creator, Cancellation/Refund workflow.
 - `/admin/finance` Immutable `payout_ledger`, settlement marking, sequential `invoices`, monthly GSTR-8 export.

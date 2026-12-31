@@ -72,24 +72,24 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
           <div class="flex items-center justify-between">
             <h2 class="eyebrow-luxury text-[#9A4E2A]">KOT Meal Headcounts ({{ r.date }})</h2>
           </div>
-          <div class="mt-3 grid grid-cols-5 gap-2 text-center">
-            <div class="rounded-xl border border-[#166534]/20 bg-emerald-50/70 p-2.5">
+          <div class="mt-3 grid grid-cols-2 gap-2.5 text-center sm:grid-cols-5">
+            <div class="rounded-xl border border-[#166534]/20 bg-emerald-50/70 p-3">
               <p class="text-[11px] font-medium text-[#166534]">Veg</p>
               <p class="tabular-nums font-display text-2xl font-semibold text-[#166534]">{{ r.mealHeadcounts.vegAdults }}</p>
             </div>
-            <div class="rounded-xl border border-[#9A4E2A]/25 bg-[#FAF8F5] p-2.5">
+            <div class="rounded-xl border border-[#9A4E2A]/25 bg-[#FAF8F5] p-3">
               <p class="text-[11px] font-medium text-[#9A4E2A]">Non-Veg</p>
               <p class="tabular-nums font-display text-2xl font-semibold text-[#9A4E2A]">{{ r.mealHeadcounts.nonVegAdults }}</p>
             </div>
-            <div class="rounded-xl border border-[#0D6B61]/25 bg-[#FAF8F5] p-2.5">
+            <div class="rounded-xl border border-[#0D6B61]/25 bg-[#FAF8F5] p-3">
               <p class="text-[11px] font-medium text-[#0D6B61]">Jain</p>
               <p class="tabular-nums font-display text-2xl font-semibold text-[#0D6B61]">{{ r.mealHeadcounts.jainAdults }}</p>
             </div>
-            <div class="rounded-xl border border-[#B45309]/25 bg-[#FEF3C7]/60 p-2.5">
+            <div class="rounded-xl border border-[#B45309]/25 bg-[#FEF3C7]/60 p-3">
               <p class="text-[11px] font-medium text-[#B45309]">Kids</p>
               <p class="tabular-nums font-display text-2xl font-semibold text-[#B45309]">{{ r.mealHeadcounts.children }}</p>
             </div>
-            <div class="rounded-xl border border-[#1F3A32]/25 bg-[#F2ECE4] p-2.5">
+            <div class="col-span-2 rounded-xl border border-[#1F3A32]/25 bg-[#F2ECE4] p-3 sm:col-span-1">
               <p class="text-[11px] font-medium text-[#1F3A32]">Total</p>
               <p class="tabular-nums font-display text-2xl font-semibold text-[#1F3A32]">{{ r.mealHeadcounts.totalMealGuests }}</p>
             </div>
@@ -97,54 +97,74 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
         </mat-card>
 
         <mat-card class="luxury-card p-5">
-          <h2 class="font-display text-xl font-semibold text-[#1C1917]">Arrivals ({{ r.arrivals.length }})</h2>
+          <div class="flex items-center justify-between border-b border-[#E7E0D6] pb-3">
+            <h2 class="font-display text-xl font-semibold text-[#1C1917]">Arrivals ({{ r.arrivals.length }})</h2>
+            <span class="eyebrow-luxury text-[10px]">Ready for Check-In</span>
+          </div>
           <div class="mt-3 space-y-3">
             @for (a of r.arrivals; track a.bookingCode) {
-              <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3.5" data-testid="ops-arrival-card">
+              <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-4 transition hover:border-[#1F3A32]/40" data-testid="ops-arrival-card">
                 <div class="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p class="font-semibold text-[#1C1917]">{{ a.guestName }} · <span class="tabular-nums">{{ a.bookingCode }}</span></p>
-                    <p class="text-xs text-[#57534E]">{{ a.propertyName }} ({{ a.unitName }})</p>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <p class="font-semibold text-[#1C1917]">{{ a.guestName }} · <span class="tabular-nums">{{ a.bookingCode }}</span></p>
+                      <span
+                        class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        [class.bg-emerald-50]="a.kycCount > 0 && a.verifiedKycCount === a.kycCount"
+                        [class.text-[#166534]]="a.kycCount > 0 && a.verifiedKycCount === a.kycCount"
+                        [class.bg-[#FEF3C7]]="!(a.kycCount > 0 && a.verifiedKycCount === a.kycCount)"
+                        [class.text-[#B45309]]="!(a.kycCount > 0 && a.verifiedKycCount === a.kycCount)"
+                      >
+                        KYC {{ a.verifiedKycCount }}/{{ a.kycCount }}
+                      </span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-[#57534E]">{{ a.propertyName }} ({{ a.unitName }})</p>
                     <p class="mt-1 text-xs text-[#57534E]">
-                      {{ a.adults }} adults, {{ a.children }} kids · Meal: {{ a.mealPlanName || 'Room Only' }} · KYC: <span class="tabular-nums font-medium">{{ a.verifiedKycCount }}/{{ a.kycCount }}</span> verified
+                      {{ a.adults }} adults, {{ a.children }} kids · Meal: <strong class="font-medium text-[#1C1917]">{{ a.mealPlanName || 'Room Only' }}</strong>
                     </p>
                   </div>
                   <a
                     [routerLink]="['/ops/checkin', a.bookingCode]"
                     data-testid="ops-checkin-link"
-                    class="rounded-full bg-[#1F3A32] px-4 py-1.5 text-xs font-semibold text-[#FAF8F5] transition hover:bg-[#162B25]"
+                    class="luxury-btn-primary px-4 py-2 text-xs"
                   >
                     Check-In
                   </a>
                 </div>
               </div>
             } @empty {
-              <p class="text-xs text-[#57534E]">No arrivals scheduled for {{ r.date }}.</p>
+              <p class="py-2 text-xs text-[#57534E]">No arrivals scheduled for {{ r.date }}.</p>
             }
           </div>
         </mat-card>
 
         <mat-card class="luxury-card p-5">
-          <h2 class="font-display text-xl font-semibold text-[#1C1917]">Departures ({{ r.departures.length }})</h2>
+          <div class="flex items-center justify-between border-b border-[#E7E0D6] pb-3">
+            <h2 class="font-display text-xl font-semibold text-[#1C1917]">Departures ({{ r.departures.length }})</h2>
+            <span class="eyebrow-luxury text-[10px]">Turnaround</span>
+          </div>
           <div class="mt-3 space-y-3">
             @for (d of r.departures; track d.bookingCode) {
-              <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3.5" data-testid="ops-departure-card">
+              <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-4 transition hover:border-[#1F3A32]/40" data-testid="ops-departure-card">
                 <div class="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p class="font-semibold text-[#1C1917]">{{ d.guestName }} · <span class="tabular-nums">{{ d.bookingCode }}</span></p>
-                    <p class="text-xs text-[#57534E]">{{ d.propertyName }} ({{ d.unitName }}) · {{ d.status }}</p>
+                  <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <p class="font-semibold text-[#1C1917]">{{ d.guestName }} · <span class="tabular-nums">{{ d.bookingCode }}</span></p>
+                      <span class="rounded-full bg-[#F2ECE4] px-2 py-0.5 text-[10px] font-semibold text-[#1F3A32]">{{ d.status }}</span>
+                    </div>
+                    <p class="mt-0.5 text-xs text-[#57534E]">{{ d.propertyName }} ({{ d.unitName }})</p>
                   </div>
                   <a
                     [routerLink]="['/ops/checkout', d.bookingCode]"
                     data-testid="ops-checkout-link"
-                    class="rounded-full border border-[#E7E0D6] bg-white px-4 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#1F3A32]"
+                    class="luxury-btn-secondary"
                   >
                     Inspection
                   </a>
                 </div>
               </div>
             } @empty {
-              <p class="text-xs text-[#57534E]">No departures scheduled for {{ r.date }}.</p>
+              <p class="py-2 text-xs text-[#57534E]">No departures scheduled for {{ r.date }}.</p>
             }
           </div>
         </mat-card>
@@ -201,10 +221,10 @@ export class OpsTodayPageComponent implements OnInit {
   logout(): void {
     this.offlineQueue.clearAllLocalData();
     this.auth.logout().subscribe({
-      next: () => void this.router.navigate(['/login']),
+      next: () => void this.router.navigate(['/partner/login']),
       error: () => {
         this.auth.clearSession();
-        void this.router.navigate(['/login']);
+        void this.router.navigate(['/partner/login']);
       },
     });
   }

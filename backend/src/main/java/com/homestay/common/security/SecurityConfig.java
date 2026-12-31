@@ -55,7 +55,10 @@ public class SecurityConfig {
 								"default-src 'none'; frame-ancestors 'none'"))
 						.addHeaderWriter(new StaticHeadersWriter(
 								"Permissions-Policy",
-								"camera=(), microphone=(), geolocation=(), payment=()")))
+								"camera=(), microphone=(), geolocation=(), payment=()"))
+						.addHeaderWriter(new StaticHeadersWriter(
+								"Cross-Origin-Resource-Policy",
+								"same-origin")))
 				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 				.exceptionHandling(ex -> ex
 						.authenticationEntryPoint(securityExceptionHandler)

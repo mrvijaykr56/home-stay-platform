@@ -300,4 +300,39 @@ describe('Super Admin Console Feature', () => {
     httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/coupons`).flush([]);
     httpMock.verify();
   });
+
+  it('reloads admin finance ledger, GSTR-8, and invoices on month change and cancels stale requests (ISS-081)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AdminFinancePageComponent);
+    fixture.detectChanges();
+
+    const m = fixture.componentInstance.selectedMonth;
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/finance/ledger?month=${m}`).flush([]);
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/finance/gstr8?month=${m}`).flush({
+      month: m,
+      section52EntryCount: 0,
+      totalGrossTaxableSales: 0,
+      totalTcsPayable: 0,
+      entries: [],
+    });
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/finance/invoices?month=${m}`).flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const monthInput = (fixture.nativeElement as HTMLElement).querySelector('#fin-month') as HTMLInputElement;
+    monthInput.value = '2029-05';
+    monthInput.dispatchEvent(new Event('change'));
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/finance/ledger?month=2029-05`).flush([]);
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/finance/gstr8?month=2029-05`).flush({
+      month: '2029-05',
+      section52EntryCount: 0,
+      totalGrossTaxableSales: 0,
+      totalTcsPayable: 0,
+      entries: [],
+    });
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/finance/invoices?month=2029-05`).flush([]);
+    expect(fixture.componentInstance.selectedMonth).toBe('2029-05');
+    httpMock.verify();
+  });
 });

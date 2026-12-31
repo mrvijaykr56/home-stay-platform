@@ -142,9 +142,16 @@ function attachStrictMonitors(page: Page, roleLabel: string): StrictMonitor {
 
   page.on('requestfailed', (req) => {
     const errText = req.failure()?.errorText ?? 'unknown';
+    const isMediaStreamAbort = req.resourceType() === 'media' || /\.(mp4|webm)(\?|$)/i.test(req.url());
     const isCancelledRead =
       errText === 'net::ERR_ABORTED' &&
-      (req.url().includes('/api/v1/properties') || req.url().includes('/api/v1/bookings/quote'));
+      (isMediaStreamAbort ||
+        req.url().includes('/api/v1/bookings/quote') ||
+        (req.method() === 'GET' &&
+          (req.url().includes('/api/v1/properties') ||
+            req.url().includes('/api/v1/owner/calendar') ||
+            req.url().includes('/api/v1/owner/payouts') ||
+            req.url().includes('/api/v1/admin/finance/'))));
     if (!isCancelledRead) {
       issues.push(`[${roleLabel}] requestfailed: ${req.method()} ${req.url()} -> ${errText}`);
     }
@@ -372,9 +379,9 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       expect(ssrHtml).toContain('LodgingBusiness');
       expect(ssrHtml).toContain(scenario.cityName);
 
-      // Verify unauthenticated access redirects cleanly to /login?returnUrl=...
+      // Verify unauthenticated access to protected portals redirects cleanly to /partner/login?returnUrl=...
       await guestPage.goto('http://localhost:4200/admin/properties');
-      await expect(guestPage).toHaveURL(/\/login\?returnUrl=%2Fadmin%2Fproperties/);
+      await expect(guestPage).toHaveURL(/\/partner\/login\?returnUrl=%2Fadmin%2Fproperties/);
 
       await guestPage.goto('http://localhost:4200/');
       await expect(guestPage.getByTestId('search-city-input')).toBeVisible();
@@ -568,7 +575,7 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       // -----------------------------------------------------------------------
       // 2. HOMEOWNER PORTAL (Context A: /owner/*) + CONCURRENT GUEST SEARCH CHECK (Context B)
       // -----------------------------------------------------------------------
-      await ownerPage.goto('http://localhost:4200/login');
+      await ownerPage.goto('http://localhost:4200/partner/login');
       await ownerPage.getByTestId('login-tab-password').click();
       await ownerPage.getByTestId('login-email-input').fill(scenario.ownerEmail);
       await ownerPage.getByTestId('login-password-input').fill(ADMIN_PASSWORD);
@@ -606,6 +613,7 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
         ),
         ownerPage.getByTestId('owner-unblock-btn').first().click(),
       ]);
+      await expect(ownerPage.getByTestId('owner-cal-weekdays')).toBeVisible();
       await ownerPage.waitForLoadState('networkidle');
 
       await ownerPage.getByRole('link', { name: 'Payout Statements' }).click();
@@ -623,7 +631,8 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       // -----------------------------------------------------------------------
       // 3. CARETAKER OPS PWA (Context C: /ops/*)
       // -----------------------------------------------------------------------
-      await opsPage.goto('http://localhost:4200/login');
+      await opsPage.goto('http://localhost:4200/partner/login');
+      await opsPage.getByTestId('login-tab-otp').click();
       await opsPage.getByTestId('login-phone-input').fill(scenario.caretakerPhone);
       await opsPage.getByTestId('login-otp-submit').click();
       await expect(opsPage.getByTestId('login-otp-input')).toBeVisible();
@@ -684,7 +693,7 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       // -----------------------------------------------------------------------
       // 4. SUPER ADMIN CONSOLE (Context D: /admin/*)
       // -----------------------------------------------------------------------
-      await adminPage.goto('http://localhost:4200/login');
+      await adminPage.goto('http://localhost:4200/partner/login');
       await adminPage.getByTestId('login-tab-password').click();
       await adminPage.getByTestId('login-email-input').fill(ADMIN_EMAIL);
       await adminPage.getByTestId('login-password-input').fill(ADMIN_PASSWORD);
@@ -710,7 +719,7 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       await adminPage.getByTestId('override-submit-btn').click();
       expect((await overrideCreatePromise).status()).toBe(201);
 
-      const overrideRow = adminPage.locator('div.rounded.border', { hasText: 'Live E2E Override' }).filter({
+      const overrideRow = adminPage.locator('div.rounded-xl', { hasText: 'Live E2E Override' }).filter({
         has: adminPage.getByRole('button', { name: 'Delete' }),
       }).first();
       await expect(overrideRow).toBeVisible();

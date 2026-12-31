@@ -1,0 +1,17 @@
+# Example TLS reverse proxy configuration for production (place Caddy or Nginx in front of :4200).
+# Angular SSR on :4200 proxies /api/** and /media/** to backend:8080 so HttpOnly SameSite=Strict
+# refresh cookies remain strictly first-party on your apex domain.
+
+havenandhearth.in, www.havenandhearth.in {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		-Server
+	}
+
+	reverse_proxy 127.0.0.1:4200 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {remote_host}
+	}
+}

@@ -20,6 +20,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -56,9 +57,10 @@ class OwnerPortalAndEntitiesTest {
 		when(propertyRepositoryOr(propRepo, ownerId)).thenReturn(List.of());
 
 		assertThat(svc.getDashboard(owner).propertyCount()).isZero();
+		YearMonth currentIstMonth = YearMonth.now(ZoneId.of("Asia/Kolkata"));
 		assertThat(OwnerPortalService.parseMonthOrCurrent("2027-04")).isEqualTo(YearMonth.of(2027, 4));
-		assertThat(OwnerPortalService.parseMonthOrCurrent(null)).isEqualTo(YearMonth.now());
-		assertThat(OwnerPortalService.parseMonthOrCurrent("   ")).isEqualTo(YearMonth.now());
+		assertThat(OwnerPortalService.parseMonthOrCurrent(null)).isEqualTo(currentIstMonth);
+		assertThat(OwnerPortalService.parseMonthOrCurrent("   ")).isEqualTo(currentIstMonth);
 		assertThatThrownBy(() -> OwnerPortalService.parseMonthOrCurrent("bad-month"))
 				.isInstanceOf(BadRequestException.class);
 

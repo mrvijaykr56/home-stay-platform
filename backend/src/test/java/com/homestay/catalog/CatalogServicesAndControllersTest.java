@@ -46,6 +46,7 @@ import com.homestay.catalog.entity.PropertyEntity;
 import com.homestay.catalog.entity.PropertyMediaEntity;
 import com.homestay.catalog.entity.UnitEntity;
 import com.homestay.catalog.enums.DiscountType;
+import com.homestay.catalog.enums.PropertyMediaType;
 import com.homestay.catalog.enums.UnitType;
 import com.homestay.catalog.repository.CouponRepository;
 import com.homestay.catalog.repository.MealPlanRepository;
@@ -199,15 +200,16 @@ class CatalogServicesAndControllersTest {
 		when(mediaRepo.save(any(PropertyMediaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 		when(mediaRepo.saveAndFlush(any(PropertyMediaEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 		when(mediaRepo.findByPropertyIdOrderByHeroDescDisplayOrderAscCreatedAtAsc(propId)).thenReturn(List.of());
-		assertThat(mediaCtrl.upload(propId, file, "Hero", 0, true, PRINCIPAL).getBody().hero()).isTrue();
+		assertThat(mediaCtrl.upload(propId, file, "Hero", 0, true, PropertyMediaType.IMAGE, PRINCIPAL).getBody().hero()).isTrue();
 		assertThat(mediaCtrl.listByProperty(propId).getBody()).isEmpty();
 		UUID mediaId = UUID.randomUUID();
 		PropertyMediaEntity mediaEntity = new PropertyMediaEntity();
 		mediaEntity.setPropertyId(propId);
 		mediaEntity.setR2Key("properties/p1/hero.jpg");
 		when(mediaRepo.findById(mediaId)).thenReturn(Optional.of(mediaEntity));
-		assertThat(mediaCtrl.updateMetadata(mediaId, new PropertyMediaUpdateRequest("Updated", 1, false), PRINCIPAL)
-				.getBody().caption()).isEqualTo("Updated");
+		assertThat(mediaCtrl.updateMetadata(
+				mediaId, new PropertyMediaUpdateRequest("Updated", 1, false, PropertyMediaType.PANORAMA_360), PRINCIPAL)
+				.getBody().mediaType()).isEqualTo(PropertyMediaType.PANORAMA_360);
 		assertThat(mediaCtrl.delete(mediaId, PRINCIPAL).getStatusCode().value()).isEqualTo(204);
 
 		// Missing property guard

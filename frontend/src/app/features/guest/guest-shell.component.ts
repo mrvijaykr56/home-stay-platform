@@ -63,7 +63,7 @@ const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
             <a routerLink="/" fragment="collections" class="hidden transition hover:text-[#1F3A32] md:inline">Collections</a>
             <a routerLink="/" fragment="experience" class="hidden transition hover:text-[#1F3A32] lg:inline">The Experience</a>
             <a
-              routerLink="/login"
+              routerLink="/partner/login"
               [queryParams]="{ returnUrl: '/owner/dashboard' }"
               class="hidden transition hover:text-[#1F3A32] lg:inline"
             >
@@ -158,8 +158,8 @@ const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
                 Hosting &amp; Support
               </p>
               <ul class="mt-3 space-y-2 text-xs text-[#FAF8F5]/85">
-                <li><a routerLink="/login" [queryParams]="{ returnUrl: '/owner/dashboard' }" class="hover:underline">List Your Home (Owners)</a></li>
-                <li><a routerLink="/login" [queryParams]="{ returnUrl: '/ops/today' }" class="hover:underline">Caretaker Ops Portal</a></li>
+                <li><a routerLink="/partner/login" [queryParams]="{ returnUrl: '/owner/dashboard' }" class="hover:underline">List Your Home (Homeowners)</a></li>
+                <li><a routerLink="/partner/login" class="hover:underline">Partner &amp; Estate Portal</a></li>
                 <li><a routerLink="/stays/all" class="hover:underline">Explore All Estates</a></li>
                 <li class="pt-1 text-[#F2ECE4]/70">Concierge: +91 98000 00000</li>
                 <li class="text-[#F2ECE4]/70">Daily 08:00 – 22:00 IST</li>

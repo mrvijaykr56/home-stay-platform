@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.homestay.catalog.entity.PropertyEntity;
 import com.homestay.catalog.entity.PropertyMediaEntity;
 import com.homestay.catalog.entity.UnitEntity;
+import com.homestay.catalog.enums.PropertyMediaType;
 import com.homestay.catalog.enums.UnitType;
 import com.homestay.catalog.repository.MealPlanRepository;
 import com.homestay.catalog.repository.PropertyMediaRepository;
@@ -218,13 +219,14 @@ public class PropertySearchService {
 			}
 
 			List<PropertyMediaEntity> media = mediaByProperty.getOrDefault(property.getId(), List.of());
-			String heroUrl = media.isEmpty() ? null : media.get(0).getCdnUrl();
-			List<String> previewUrls = media.stream().limit(5).map(PropertyMediaEntity::getCdnUrl).toList();
+			MediaProjection projection = projectMedia(media);
 
 			matched.add(PublicPropertyResponse.from(
 					property,
-					heroUrl,
-					previewUrls,
+					projection.heroImageUrl(),
+					projection.previewMediaUrls(),
+					projection.videoUrl(),
+					projection.hasPanorama360(),
 					bedroomCount,
 					maxGuests,
 					startingNightly,
@@ -257,8 +259,9 @@ public class PropertySearchService {
 		List<UnitEntity> unitEntities = unitRepository
 				.findByPropertyIdAndActiveTrueOrderByUnitTypeAscNameAsc(property.getId());
 		List<UnitResponse> units = unitEntities.stream().map(UnitResponse::from).toList();
-		List<PublicPropertyMediaResponse> media = mediaRepository
-				.findByPropertyIdOrderByHeroDescDisplayOrderAscCreatedAtAsc(property.getId())
+		List<PropertyMediaEntity> mediaEntities = mediaRepository
+				.findByPropertyIdOrderByHeroDescDisplayOrderAscCreatedAtAsc(property.getId());
+		List<PublicPropertyMediaResponse> media = mediaEntities
 				.stream().map(PublicPropertyMediaResponse::from).toList();
 		List<MealPlanResponse> mealPlans = mealPlanRepository
 				.findByPropertyIdAndActiveTrueOrderByNameAsc(property.getId())
@@ -281,8 +284,7 @@ public class PropertySearchService {
 					.toList();
 		}
 
-		String heroUrl = media.isEmpty() ? null : media.get(0).cdnUrl();
-		List<String> previewUrls = media.stream().limit(5).map(PublicPropertyMediaResponse::cdnUrl).toList();
+		MediaProjection projection = projectMedia(mediaEntities);
 		int bedrooms = (int) unitEntities.stream().filter(u -> u.getUnitType() == UnitType.ROOM).count();
 		int maxGuests = unitEntities.stream().mapToInt(UnitEntity::getMaxGuests).max().orElse(0);
 		BigDecimal startingNightly = unitEntities.stream()
@@ -292,8 +294,52 @@ public class PropertySearchService {
 		int availableCount = availableUnitIds != null ? availableUnitIds.size() : units.size();
 
 		PublicPropertyResponse summary = PublicPropertyResponse.from(
-				property, heroUrl, previewUrls, bedrooms, maxGuests, startingNightly, null, null, availableCount);
+				property,
+				projection.heroImageUrl(),
+				projection.previewMediaUrls(),
+				projection.videoUrl(),
+				projection.hasPanorama360(),
+				bedrooms,
+				maxGuests,
+				startingNightly,
+				null,
+				null,
+				availableCount);
 		return new PublicPropertyDetailResponse(summary, units, media, mealPlans, availableUnitIds);
+	}
+
+	private record MediaProjection(
+			String heroImageUrl,
+			List<String> previewMediaUrls,
+			String videoUrl,
+			boolean hasPanorama360) {
+	}
+
+	private static MediaProjection projectMedia(List<PropertyMediaEntity> media) {
+		List<PropertyMediaEntity> stills = media.stream()
+				.filter(m -> m.getMediaType() != PropertyMediaType.VIDEO)
+				.toList();
+		String heroUrl = stills.stream()
+				.filter(m -> m.getMediaType() == PropertyMediaType.IMAGE)
+				.map(PropertyMediaEntity::getCdnUrl)
+				.findFirst()
+				.orElseGet(() -> stills.isEmpty() ? null : stills.get(0).getCdnUrl());
+		List<String> previewUrls = stills.stream()
+				.filter(m -> m.getMediaType() == PropertyMediaType.IMAGE)
+				.limit(5)
+				.map(PropertyMediaEntity::getCdnUrl)
+				.toList();
+		if (previewUrls.isEmpty()) {
+			previewUrls = stills.stream().limit(5).map(PropertyMediaEntity::getCdnUrl).toList();
+		}
+		String videoUrl = media.stream()
+				.filter(m -> m.getMediaType() == PropertyMediaType.VIDEO)
+				.map(PropertyMediaEntity::getCdnUrl)
+				.findFirst()
+				.orElse(null);
+		boolean hasPanorama360 = media.stream()
+				.anyMatch(m -> m.getMediaType() == PropertyMediaType.PANORAMA_360);
+		return new MediaProjection(heroUrl, previewUrls, videoUrl, hasPanorama360);
 	}
 
 	private Map<UUID, List<PricingOverrideEntity>> loadOverlappingOverridesByUnit(

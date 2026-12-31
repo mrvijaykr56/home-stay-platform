@@ -6,7 +6,7 @@
 - **Open P0 (Blocker):** 0
 - **Open P1 (Critical):** 0
 - **Open P2 (Minor):** 0
-- **Verified Fixed:** 73
+- **Verified Fixed:** 85
 - **Escalated (3-Strike Limit):** 0
 
 ---
@@ -790,3 +790,147 @@
 - **Regression Test Added:** `OwaspUnitSecurityTest.securityEventLoggerMasksPiiAndSanitizesNewlines` + live `:8080` `SECURITY_EVENT` log emission verified during `scripts/curl-smoke-all-apis.sh`
 - **Fix Summary:** Created `SecurityEventLogger` (CR/LF-sanitized structured `SECURITY_EVENT` warning logs with masked phones/emails) and instrumented `SecurityExceptionHandler`, `JwtAuthenticationFilter`, `AuthService`, `AuthController`, `OtpRateLimiter`, `BookingConfirmationService`, and `DevSignedStorageAdapter`.
 - **Re-Test Verification:** Passed on `2026-12-31` (`.\mvnw.cmd clean verify -B`: `78` unit + `18` ITs green; live `:8080` log verified `UNAUTHORIZED_ACCESS`, `LOGIN_FAILED`, `OTP_RATE_LIMIT_EXCEEDED`, `OTP_VERIFY_FAILED`, `WEBHOOK_SIGNATURE_INVALID`, and `SIGNED_STORAGE_INVALID_SIGNATURE`).
+
+### [ISS-074] `io.jsonwebtoken:jjwt-impl:0.13.0` triggers Trivy HIGH CVE-2026-142242 (unbounded JWE decompression DoS)
+- **Severity:** P1
+- **Module:** backend-security
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/pom.xml`, `backend/src/main/java/com/homestay/common/security/JwtTokenProvider.java`, `backend/src/test/java/com/homestay/common/security/OwaspUnitSecurityTest.java`
+- **Repro Command / Steps:** Run Trivy vulnerability scan against `backend/pom.xml` or unpacked `BOOT-INF/lib/*.jar` (`trivy rootfs` / `trivy fs`).
+- **Observed Behavior:** Trivy flags `io.jsonwebtoken:jjwt-impl:0.13.0` (`CVE-2026-142242`, HIGH, no upstream fix version listed in DB).
+- **Root Cause:** `JwtTokenProvider` only signs/verifies compact `HS256` JWS tokens (`parseSignedClaims`) yet pulls `jjwt-impl` (which includes JWE decompression paths and has no patched release in Trivy DB).
+- **Regression Test Added:** `OwaspUnitSecurityTest.jwtTokenProviderRejectsJweZipAlgConfusionAndOversizedTokens_ISS074` (asserts pre-parse rejection of oversized tokens >8192 chars, 5-part JWE tokens, `zip`/`enc`/`crit` headers even when validly signed, and `alg` confusion)
+- **Fix Summary:** Replaced `io.jsonwebtoken:jjwt-*` in `backend/pom.xml` with standard JDK `Mac` `HmacSHA256`, constant-time `MessageDigest.isEqual`, and Jackson 3 `tools.jackson.databind.ObjectMapper` in `JwtTokenProvider.java`, enforcing strict compact 3-part JWS length/header checks before signature verification.
+- **Re-Test Verification:** Passed on `2026-12-31` (`.\mvnw.cmd verify -B`: `80` unit + `18` ITs = `98` backend tests green; `trivy fs --offline-scan`: `0` CVEs across `backend/pom.xml`; unpacked fat JAR `trivy rootfs` across `156` `BOOT-INF/lib/*.jar` libraries: `0` vulnerabilities).
+
+### [ISS-075] Empty query-parameter chunk (`?=`) throws Tomcat `InvalidParameterException` -> HTTP `500` in ZAP API DAST
+- **Severity:** P0
+- **Module:** backend-exception
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/java/com/homestay/common/exception/GlobalExceptionHandler.java`, `backend/src/main/resources/application.yml`, `backend/src/test/java/com/homestay/common/persistence/CommonPersistenceAndExceptionTest.java`
+- **Repro Command / Steps:** `GET /api/v1/properties?=&checkIn=2030-06-10&checkOut=2030-06-12&adults=2` or OWASP ZAP `zap-api-scan.py` active scan (`[100000] x8` in unauth & auth scans).
+- **Observed Behavior:** Tomcat 11 throws `org.apache.tomcat.util.http.InvalidParameterException: Invalid chunk starting at byte [...] with a value of [=] ignored`, falling into `GlobalExceptionHandler.handleUnexpected` and returning `500 Internal Server Error`.
+- **Root Cause:** `GlobalExceptionHandler` has no explicit `@ExceptionHandler(InvalidParameterException.class)` mapping Tomcat parameter parsing errors to `400 Bad Request` RFC 7807 `ProblemDetail`.
+- **Regression Test Added:** `CommonPersistenceAndExceptionTest.globalExceptionHandlerMapsTomcatInvalidParameterTo400_ISS075` + live `:8080` probe `GET /api/v1/properties?=&checkIn=2030-06-10` (`400`)
+- **Fix Summary:** Added `org.apache.tomcat.util.http.InvalidParameterException.class` to `GlobalExceptionHandler.handleMalformedRequest` returning `400` RFC 7807 `ProblemDetail`, and explicitly set `server.error.include-message: never`, `include-binding-errors: never`, `include-stacktrace: never`, `include-exception: false` in `application.yml`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`CommonPersistenceAndExceptionTest` + `zap-backend-unauth-recheck` & `zap-backend-auth-recheck` each scored `120` PASS / `0` warnings / `0` failures).
+
+### [ISS-076] Backend `:8080` responses omit `Cross-Origin-Resource-Policy` header (`[90004]`)
+- **Severity:** P2
+- **Module:** backend-security
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/java/com/homestay/common/security/SecurityConfig.java`, `backend/src/test/java/com/homestay/OwaspSecurityHardeningIT.java`
+- **Repro Command / Steps:** OWASP ZAP `zap-api-scan.py` against `:8080` (`[90004] Cross-Origin-Resource-Policy Header Missing or Invalid` x3 unauth / x4 auth).
+- **Observed Behavior:** Spring Security headers omit `Cross-Origin-Resource-Policy`.
+- **Root Cause:** No explicit `Cross-Origin-Resource-Policy` header writer in `SecurityConfig.securityFilterChain`.
+- **Regression Test Added:** `OwaspSecurityHardeningIT.apiResponsesEmitOwaspSecurityHeadersAndCorrelationId_ISS067` (asserts `Cross-Origin-Resource-Policy: same-origin` alongside OWASP headers)
+- **Fix Summary:** Added `Cross-Origin-Resource-Policy: same-origin` static header writer in `SecurityConfig.java`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`OwaspSecurityHardeningIT` + `zap-backend-unauth-recheck` & `zap-backend-auth-recheck` `[90004]` = `PASS`).
+
+### [ISS-077] Cross-origin `http://localhost:8080/media/...` SSR preload links trigger ZAP `[90003]` SRI missing & `img-src https:` wildcard `[10055]`
+- **Severity:** P1
+- **Module:** frontend-ssr
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/libs/shared-models/src/lib/formatters.ts`, `frontend/libs/shared-models/src/lib/shared-models.spec.ts`, `frontend/src/server.ts`, `frontend/proxy.conf.json`, `frontend/src/app/features/guest/**/*.ts`, `frontend/src/app/features/admin/admin-properties.page.ts`, `frontend/e2e-live/audit-360.spec.ts`
+- **Repro Command / Steps:** OWASP ZAP `zap-baseline.py` against `:4200` (`Host: localhost:4200`).
+- **Observed Behavior:** SSR `<link rel="preload" as="image" href="http://localhost:8080/media/properties/...">` is emitted cross-origin without SRI (`[90003]` x5 Medium), `server.ts` CSP uses `img-src ... https:` (`[10055]` Wildcard x1 Medium), and `proxy.conf.json`/`server.ts` only proxy `/media/properties` instead of `/media`.
+- **Root Cause:** Dev seed/media DTOs emit `http://localhost:8080/media/...` even though `:4200` proxies local `/media/**` same-origin.
+- **Regression Test Added:** `shared-models.spec.ts` (`normalizes local backend media URLs to same-origin paths and blocks unsafe schemes (ISS-077)`) + `frontend/e2e-live/audit-360.spec.ts` (asserts all `<link rel="preload" as="image">` hrefs start with `/` and CSP `img-src` contains no `https:` wildcard)
+- **Fix Summary:** Added `normalizeMediaUrl()` in `@homestay/shared-models` and applied it across `home.page.ts`, `villa-card.component.ts`, `villa-detail.page.ts`, `lightbox-modal.component.ts`, and `admin-properties.page.ts`; expanded `/media` proxying in `proxy.conf.json` and `server.ts`; restricted `img-src` in `server.ts` to `'self' data: blob:` plus optional explicit `PUBLIC_MEDIA_ORIGIN`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm test` `9/9 + 40/40`, `playwright.360.config.ts` `7 passed, 3 skipped`, `zap-frontend-recheck` `[90003]` = `PASS`).
+
+### [ISS-078] Frontend SSR `server.ts` CSP uses `'unsafe-inline'` for scripts/styles (`[10055]`) and lacks COEP / strict COOP (`[90004]`)
+- **Severity:** P1
+- **Module:** frontend-ssr
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/index.html`, `frontend/src/server.ts`, `frontend/src/styles/luxury-theme.css`, `frontend/src/app/features/guest/home.page.ts`, `frontend/src/app/features/guest/components/villa-card.component.ts`, `frontend/src/app/features/guest/villa-detail.page.ts`, `frontend/src/app/features/guest/components/lightbox-modal.component.ts`, `frontend/e2e-live/audit-360.spec.ts`
+- **Repro Command / Steps:** OWASP ZAP `zap-baseline.py` against `:4200` (`[10055] script-src unsafe-inline` x5, `style-src unsafe-inline` x5, `[90004]` COEP missing x5, COOP `same-origin-allow-popups` x5).
+- **Observed Behavior:** `server.ts` emits static `script-src 'self' 'unsafe-inline'` / `style-src 'self' 'unsafe-inline'`, `COOP: same-origin-allow-popups`, and omits `Cross-Origin-Embedder-Policy`.
+- **Root Cause:** Angular SSR inline event-dispatch contract script and critical/runtime styles lacked per-request CSP nonce stamping (`ngCspNonce`), and `NgOptimizedImage` `fill` attributes injected inline `style=""` attributes requiring `'unsafe-hashes'`.
+- **Regression Test Added:** `frontend/e2e-live/audit-360.spec.ts` (asserts `'nonce-'` in CSP, zero `'unsafe-inline'`, zero `'unsafe-hashes'`, `COOP: same-origin`, `COEP: credentialless`, and CLS < 0.05)
+- **Fix Summary:** Configured `<app-root ngCspNonce="__CSP_NONCE__">` in `index.html`, generated per-request CSPRNG nonces in `server.ts` for SSR and CSR HTML with strict `script-src 'self' 'nonce-...'` & `style-src 'self' 'nonce-...'`, replaced `NgOptimizedImage` `fill` attributes with explicit dimensions + Tailwind classes, added `COOP: same-origin`, `COEP: credentialless`, `Cache-Control: no-store` on dynamic HTML, and added metric-matched `'Cormorant Garamond Fallback'` `@font-face` (`size-adjust: 84%`) + `max-w-4xl` hero heading to eliminate font-swap CLS (`< 0.05`).
+- **Re-Test Verification:** Passed on `2026-12-31` (`zap-frontend-recheck`: `0` High, `0` Medium, `[10055]` & `[90004]` `PASS`; `playwright.360.config.ts`: `7 passed, 3 skipped`; `npx playwright test`: `14 passed`; `playwright.live.config.ts`: `11 passed, 3 skipped`).
+
+### [ISS-079] Dev tooling npm CVEs (`tar`/`domutils` HIGH x23), missing `@vitest/coverage-v8`, mutable CI tags, and Semgrep local-HTTP stress-script findings
+- **Severity:** P1
+- **Module:** devsecops-tooling
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/package.json`, `frontend/package-lock.json`, `.github/workflows/ci.yml`, `frontend/e2e-live/load-stress.mjs`
+- **Repro Command / Steps:** `trivy fs --include-dev-deps frontend/package-lock.json`, `semgrep scan` (`10` findings), and `npm run test -- --coverage`.
+- **Observed Behavior:** Dev/build deps (`tar@7.5.24`, `domutils@3.2.2`, etc. under `@angular/cli`/`@angular/build`) report 48 dev CVEs (`0` in production runtime deps); `@vitest/coverage-v8` missing for SonarQube LCOV; `.github/workflows/ci.yml` uses `@v4` tags (`4` Semgrep WARNINGs); `load-stress.mjs` loopback `fetch('http://127.0.0.1:8080/...')` triggers `6` Semgrep `ERROR`s.
+- **Root Cause:** Unpinned CI workflow action tags, missing dev package overrides/coverage plugin, and React-targeted Semgrep HTTP rule firing on local loopback CLI script.
+- **Regression Test Added:** `trivy fs --include-dev-deps frontend/package-lock.json` (`0` CVEs), `npm audit` (`found 0 vulnerabilities`), `semgrep scan` (`0` findings), and LCOV coverage generation (`lcov.info` files verified)
+- **Fix Summary:** Pinned all CI workflow actions (`checkout`, `setup-java`, `setup-node`) to verified 40-char commit SHAs in `.github/workflows/ci.yml`, added `@vitest/coverage-v8` (`^4.0.8`) and npm `overrides` (`beasties ^0.5.7`, `tar ^8.2.3`, `glob ^15.0.20`, `minimatch ^11.0.31`, `semver ^7.8.6`) in `frontend/package.json`, and updated `load-stress.mjs` to use explicit loopback-guarded `node:http`/`node:https` requests.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm audit`: `0` vulnerabilities; `trivy-npm-dev-recheck.json`: `0` CVEs; `semgrep-recheck.json`: `0` findings across `292` files + `p/ci` `.github`: `0` findings; LCOV reports generated for `homestay` & `shared-models`).
+
+### [ISS-080] Pricing override row locator in live E2E specs drifted after Warm Quiet Luxury portal restyling
+- **Severity:** P2
+- **Module:** frontend-admin | e2e-live
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/e2e-live/exhaustive-audit.spec.ts`, `frontend/e2e-live/live-fullstack.spec.ts`
+- **Repro Command / Steps:** `cd frontend && npx playwright test -c playwright.live.config.ts`
+- **Observed Behavior:** Creating `E2E Audit Override` and `Live E2E Override` succeeded (`201 Created`), but Playwright failed waiting for `div.rounded.border` because `AdminPricingPageComponent` restyled override row cards to `rounded-xl border border-[#E7E0D6]`.
+- **Root Cause:** E2E locators for pricing override rows were left on the pre-restyle Tailwind `div.rounded.border` selector when sibling locators were updated to `div.rounded-xl`.
+- **Regression Test Added:** Existing live E2E assertions in `frontend/e2e-live/exhaustive-audit.spec.ts` and `frontend/e2e-live/live-fullstack.spec.ts`
+- **Fix Summary:** Updated both pricing override row locators to `div.rounded-xl`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npx playwright test -c playwright.live.config.ts`: `11 passed, 3 skipped`, `0` failures).
+
+### [ISS-081] Month pickers (`type="month"`) rely solely on `[(ngModel)]` + parameterless `(ngModelChange)` without `(change)` fallback or `switchMap` cancellation
+- **Severity:** P1
+- **Module:** frontend-owner | frontend-admin
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/owner/owner-calendar.page.ts`, `frontend/src/app/features/owner/owner-payouts.page.ts`, `frontend/src/app/features/admin/admin-finance.page.ts`, `frontend/src/app/features/owner/owner.spec.ts`, `frontend/src/app/features/admin/admin.spec.ts`, `frontend/e2e-live/exhaustive-audit.spec.ts`, `frontend/e2e-live/live-fullstack.spec.ts`
+- **Repro Command / Steps:** `cd frontend && npx playwright test -c playwright.live.config.ts` (`Phase 3 & 4C`)
+- **Observed Behavior:** Filling `#cal-month-input` with `2029-05` left `#cal-month-input` displaying `May, 2029` while the rendered calendar heading remained on the initial month (`2026-12`), and rapid month/property switches lacked `switchMap` request cancellation (causing `net::ERR_ABORTED` on in-flight read GETs during rapid switches or route teardown).
+- **Root Cause:** `OwnerCalendarPageComponent`, `OwnerPayoutsPageComponent`, and `AdminFinancePageComponent` bound `[(ngModel)]` alongside parameterless `(ngModelChange)="load..."` without `(change)` fallback or `switchMap` + `takeUntilDestroyed` cleanup, and strict E2E monitors only allowlisted `net::ERR_ABORTED` for guest search/quote reads rather than portal read endpoints.
+- **Regression Test Added:** Unit regression tests in `owner.spec.ts` (calendar + payouts month `change` + stale cancellation) and `admin.spec.ts` (`AdminFinancePageComponent` `#fin-month` `change` + `switchMap`), plus live E2E verification (`Phase 3 & 4C` and `live-fullstack.spec.ts`).
+- **Fix Summary:** Switched `#cal-prop-select`, `#cal-month-input`, `#payout-month`, and `#fin-month` to explicit `(ngModelChange)` + `(change)` handlers backed by RxJS `Subject` + `switchMap` + `takeUntilDestroyed` (with `forkJoin` + per-stream `catchError` in `AdminFinancePageComponent`) and allowlisted `GET` read cancellations (`ERR_ABORTED`) on `/api/v1/owner/calendar`, `/api/v1/owner/payouts`, and `/api/v1/admin/finance/` in live E2E monitors.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `ng test shared-models` `9/9`, `ng test homestay` `43/43`, `npm run build` `486.10 kB`, `playwright.live.config.ts` `11 passed, 3 skipped`, `playwright.360.config.ts` `7 passed, 3 skipped`, `npx playwright test` `14 passed`).
+
+### [ISS-082] `VillaCardComponent` hover/click race prevents clicking `▶ Video` toggle from starting preview video
+- **Severity:** P1
+- **Module:** frontend-guest
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/guest/components/villa-card.component.ts`
+- **Repro Command / Steps:** Launch `http://localhost:4200/` and click `[data-testid="card-video-toggle"]` on a card with `videoUrl`.
+- **Observed Behavior:** Moving the mouse onto `card-video-toggle` fired `(mouseenter)` on the outer media container (`videoPreviewActive.set(true)`) right before `(click)="toggleVideoPreview()"` flipped `videoPreviewActive` back to `false`, leaving the button at `▶ Video` with `<video>` unmounted.
+- **Root Cause:** Card hover state and explicit button toggle state shared a single `videoPreviewActive` writable signal attached to the shared wrapper container.
+- **Regression Test Added:** Live Playwright verification (`HOME card-video-toggle` + full `playwright.live.config.ts` sweep)
+- **Fix Summary:** Split `pinnedVideo` (controlled only by `card-video-toggle`) from `hoveredVideo` (bound to the `<a>` image frame) and computed `videoPreviewActive` from `(pinnedVideo() || hoveredVideo())`.
+- **Re-Test Verification:** Passed on `2027-01-01` (`npm run lint`, `npm run build`, live Chromium toggle `▶ Video` -> `❚❚ Video` with `<video readyState=4>`).
+
+### [ISS-083] Playwright `e2e/guest-storefront.spec.ts` chunk monitor races with lazy `/partner/login` download on mobile
+- **Severity:** P2
+- **Module:** e2e-mocked
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/e2e/guest-storefront.spec.ts`
+- **Repro Command / Steps:** `cd frontend && npx playwright test`
+- **Observed Behavior:** Under 6 parallel workers on `mobile-chromium`, `PartnerLoginPageComponent`'s chunk response body resolved asynchronously after `restrictedChunksLoaded.length = 0`, causing line 562 to fail even though no `/owner`, `/ops`, or `/admin` chunk downloaded.
+- **Root Cause:** The test asserted only the redirect URL before resetting `restrictedChunksLoaded`, without awaiting `[data-testid="login-email-input"]` visibility or clearing after `/login` completed.
+- **Regression Test Added:** `frontend/e2e/guest-storefront.spec.ts` (`desktop-chromium` + `mobile-chromium`)
+- **Fix Summary:** Awaited `[data-testid="login-email-input"]` before inspecting/clearing initial redirect chunks and reset `restrictedChunksLoaded` right before the authenticated `/owner`, `/ops`, and `/admin` loop.
+- **Re-Test Verification:** Passed on `2027-01-01` (`npx playwright test`: `14 passed`).
+
+### [ISS-084] UTC-vs-IST midnight rollover test mismatch (`YearMonth.now(ZoneOffset.UTC)` vs `Asia/Kolkata`)
+- **Severity:** P1
+- **Module:** backend-tests
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/test/java/com/homestay/FullEndpointAndInvariantsIT.java`, `backend/src/test/java/com/homestay/ops/Sprint4PortalsRbacAndOutboxIT.java`, `backend/src/test/java/com/homestay/booking/OwnerPortalAndEntitiesTest.java`
+- **Repro Command / Steps:** Run `mvnw clean verify -B` between `00:00` and `05:29` IST on the 1st of a month (`2027-01-01T00:55+05:30` = `2026-12-31T19:25Z`).
+- **Observed Behavior:** `FullEndpointAndInvariantsIT` (`admin/finance/ledger` & `invoices`) and `Sprint4PortalsRbacAndOutboxIT` (`gstr8`) queried `2026-12` while services recorded ledger/invoice/GSTR-8 entries under IST month `2027-01`, failing with empty JSON arrays.
+- **Root Cause:** Backend services compute billing/GSTR-8 months in `ZoneId.of("Asia/Kolkata")`, whereas the integration tests called `YearMonth.now(ZoneOffset.UTC)` and `OwnerPortalAndEntitiesTest` called OS-default `YearMonth.now()`.
+- **Regression Test Added:** Verified live during the `00:00–05:29 IST` rollover window in `FullEndpointAndInvariantsIT`, `Sprint4PortalsRbacAndOutboxIT`, and `OwnerPortalAndEntitiesTest`.
+- **Fix Summary:** Switched all three tests to `YearMonth.now(ZoneId.of("Asia/Kolkata"))`.
+- **Re-Test Verification:** Passed on `2027-01-01` (`.\mvnw.cmd clean verify -B`: `83` unit + `19` Testcontainers ITs, `0` failures).
+
+### [ISS-085] Live E2E `requestfailed` monitors flag benign Chromium HTTP 206 `<video>` range aborts during navigation
+- **Severity:** P2
+- **Module:** e2e-live
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/e2e-live/audit-360.spec.ts`, `frontend/e2e-live/exhaustive-audit.spec.ts`, `frontend/e2e-live/live-fullstack.spec.ts`, `backend/src/test/java/com/homestay/common/storage/CommonStorageAndAuthTest.java`, `backend/src/test/java/com/homestay/catalog/AdminMediaEdgeCasesTest.java`, `backend/src/test/java/com/homestay/catalog/CatalogServicesAndControllersTest.java`, `backend/src/test/java/com/homestay/DevVerticalSliceSupportTest.java`
+- **Repro Command / Steps:** `cd frontend && npx playwright test -c playwright.live.config.ts && npx playwright test -c playwright.360.config.ts`
+- **Observed Behavior:** Navigating away from Home or Admin Media while `<video>` held open HTTP `206` byte-range sockets caused Chromium to emit `net::ERR_ABORTED` on `seed-video-*.mp4`; additionally, adding video/360° backend branches temporarily lowered bundle JaCoCo line coverage from `95%` to `93%`.
+- **Root Cause:** Strict `requestfailed` monitors allowlisted aborted read APIs but not aborted `media` byte-range sockets, and new unit tests were needed for `LocalMediaController` range parsing, `AdminMediaService` MP4/WebM validation, and `DevUttarakhandSeedRunner` video/360° seeding.
+- **Regression Test Added:** Added Byte-Range / MP4 / WebM / 360° unit tests in `CommonStorageAndAuthTest`, `AdminMediaEdgeCasesTest`, `CatalogServicesAndControllersTest`, and `DevVerticalSliceSupportTest`.
+- **Fix Summary:** Added unit tests restoring `95.08%` JaCoCo line coverage and updated the three live E2E `requestfailed` listeners to allow `net::ERR_ABORTED` on `resourceType === 'media'` / `.mp4|.webm` while preserving all `>= 400`, console, hydration, and slow-request assertions.
+- **Re-Test Verification:** Passed on `2027-01-01` (`.\mvnw.cmd clean verify -B` `83/83` unit + `19/19` ITs + `95.08%` JaCoCo; `npm run lint`; `npm test` `9/9 + 44/44`; `ng build` `496.45 kB`; `npx playwright test` `14 passed`; `playwright.live.config.ts` `11 passed, 3 skipped`; `playwright.360.config.ts` `7 passed, 3 skipped`).

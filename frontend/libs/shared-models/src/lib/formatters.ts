@@ -115,3 +115,26 @@ export class InrCurrencyPipe implements PipeTransform {
     return formatInr(value, fractionDigits);
   }
 }
+
+const LOCAL_MEDIA_URL_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1):8080(\/media\/.*)$/i;
+
+export function normalizeMediaUrl(url: string | null | undefined): string {
+  if (!url) {
+    return '';
+  }
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return '';
+  }
+  const localMatch = LOCAL_MEDIA_URL_RE.exec(trimmed);
+  if (localMatch) {
+    return localMatch[1];
+  }
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
