@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import {
   API_BASE_URL,
   API_BASE_URL_TOKEN,
@@ -646,6 +646,8 @@ describe('Guest Storefront Feature', () => {
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="pdp-house-rules-panel"]')?.textContent).toContain('2:00 PM');
     expect(el.querySelector('[data-testid="pdp-per-person-split"]')?.textContent).toContain('17,910');
+    expect(el.innerHTML).not.toContain('15803D');
+    expect(el.innerHTML).toContain('166534');
 
     const galleryBtn = el.querySelector('[data-testid="pdp-view-all-photos-btn"]') as HTMLButtonElement;
     expect(galleryBtn).toBeTruthy();
@@ -871,5 +873,159 @@ describe('Guest Storefront Feature', () => {
     expect(clickSpy).toHaveBeenCalled();
     clickSpy.mockRestore();
     httpMock.verify();
+  });
+
+  it('validates invalid checkout guest email before sending POST /api/v1/bookings/hold (ISS-060)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const auth = TestBed.inject(AuthStateService);
+    auth.setSession({
+      accessToken: 'guest-jwt',
+      user: { id: 'g-1', fullName: 'Rohan Sharma', email: null, phone: '+919900010001', role: 'GUEST' },
+    });
+    const route = TestBed.inject(ActivatedRoute);
+    vi.spyOn(route.snapshot.queryParamMap, 'get').mockImplementation((k: string) => {
+      const m: Record<string, string> = {
+        unitId: 'u-1',
+        checkIn: '2027-10-10',
+        checkOut: '2027-10-12',
+        adults: '2',
+      };
+      return m[k] ?? null;
+    });
+
+    const fixture = TestBed.createComponent(CheckoutPageComponent);
+    fixture.componentRef.setInput('holdId', 'new');
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/bookings/quote`).flush({
+      propertyId: 'p-1',
+      unitId: 'u-1',
+      nights: 2,
+      adults: 2,
+      children: 0,
+      unitAvailable: true,
+      baseTariff: 10000,
+      extraGuestTotal: 0,
+      mealTotal: 0,
+      discountAmount: 0,
+      appliedCouponCode: null,
+      taxableValue: 10000,
+      appliedGstPct: 12,
+      cgstAmount: 600,
+      sgstAmount: 600,
+      igstAmount: 0,
+      gstAmount: 1200,
+      securityDeposit: 5000,
+      totalPayable: 16200,
+      ecoMode: 'SECTION_9_5',
+      nightlyBreakdown: [],
+    });
+
+    fixture.componentInstance.guestEmail = 'not-a-valid-email';
+    fixture.componentInstance.lockAndProceedToPay();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.fieldErrors()['guestEmail']).toBeTruthy();
+    httpMock.expectNone(`${API_BASE_URL}/api/v1/bookings/hold`);
+    httpMock.verify();
+  });
+
+  it('selects city dropdown suggestion via accessible click activation in SearchPillComponent (ISS-061)', async () => {
+    const fixture = TestBed.createComponent(SearchPillComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    fixture.componentInstance.showCitySuggestions.set(true);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const almoraBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Almora'),
+    ) as HTMLButtonElement | undefined;
+    expect(almoraBtn).toBeTruthy();
+    almoraBtn!.click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.city()).toBe('Almora');
+    expect(fixture.componentInstance.showCitySuggestions()).toBe(false);
+  });
+
+  it('triggers manual status refresh when Refresh Status is clicked after poll timeout (B-141)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(BookingStatusPageComponent);
+    fixture.componentRef.setInput('code', 'HS-RETRY1');
+    fixture.detectChanges();
+
+    const statusUrl = `${API_BASE_URL}/api/v1/bookings/HS-RETRY1/status`;
+    const initialReq = httpMock.expectOne(statusUrl);
+    initialReq.flush({
+      bookingCode: 'HS-RETRY1',
+      status: 'PENDING',
+      propertyId: 'p-1',
+      unitId: 'u-1',
+      checkIn: '2028-06-10',
+      checkOut: '2028-06-12',
+      adults: 2,
+      children: 0,
+      baseTariff: 10000,
+      extraGuestTotal: 0,
+      mealTotal: 0,
+      discountAmount: 0,
+      gstAmount: 1200,
+      securityDeposit: 5000,
+      totalPayable: 16200,
+      invoiceNumber: null,
+      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    fixture.componentInstance.pollTimedOut.set(true);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const refreshBtn = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Refresh Status'),
+    );
+    expect(refreshBtn).toBeTruthy();
+    refreshBtn!.click();
+
+    const retryReq = httpMock.expectOne(statusUrl);
+    retryReq.flush({
+      bookingCode: 'HS-RETRY1',
+      status: 'CONFIRMED',
+      propertyId: 'p-1',
+      unitId: 'u-1',
+      checkIn: '2028-06-10',
+      checkOut: '2028-06-12',
+      adults: 2,
+      children: 0,
+      baseTariff: 10000,
+      extraGuestTotal: 0,
+      mealTotal: 0,
+      discountAmount: 0,
+      gstAmount: 1200,
+      securityDeposit: 5000,
+      totalPayable: 16200,
+      invoiceNumber: 'INV-2026-1',
+      expiresAt: new Date().toISOString(),
+    });
+    httpMock.match((r) => r.url.includes('/api/v1/bookings/HS-RETRY1') || r.url.includes('/api/v1/properties')).forEach((r) => r.flush([]));
+    await fixture.whenStable();
+    expect(fixture.componentInstance.booking()?.status).toBe('CONFIRMED');
+  });
+
+  it('uses WCAG 2.1 AA high-contrast WhatsApp green (#0D6B61) on light backgrounds (ISS-063)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(HomePageComponent);
+    fixture.detectChanges();
+    httpMock.match((req) => req.url.includes('/api/v1/properties')).forEach((req) => req.flush({ content: [] }));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const html = (fixture.nativeElement as HTMLElement).innerHTML;
+    expect(html).not.toContain('128C7E');
+    expect(html).not.toContain('B4653E');
+    expect(html).toContain('0D6B61');
+    expect(html).toContain('9A4E2A');
   });
 });

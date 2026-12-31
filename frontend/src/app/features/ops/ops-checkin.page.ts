@@ -27,7 +27,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
       </div>
 
       @if (statusMsg()) {
-        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-xs font-medium text-[#15803D]">{{ statusMsg() }}</div>
+        <div class="rounded-2xl border border-[#166534]/25 bg-emerald-50/80 p-3.5 text-xs font-medium text-[#166534]">{{ statusMsg() }}</div>
       }
       @if (errorMsg()) {
         <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-xs font-medium text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
@@ -40,7 +40,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
         </div>
       } @else if (detail(); as b) {
         <mat-card class="luxury-card p-5">
-          <p class="eyebrow-luxury text-[#B4653E]">Guest Arrival &amp; KYC</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Guest Arrival &amp; KYC</p>
           <h1 class="tabular-nums mt-1 font-display text-3xl font-semibold text-[#1C1917]">Check-In: {{ b.bookingCode }}</h1>
           <p class="mt-1 text-xs text-[#57534E]">{{ b.propertyName }} · {{ b.unitName }} · {{ b.checkIn }} → {{ b.checkOut }}</p>
           <p class="mt-1 text-xs text-[#1C1917]">

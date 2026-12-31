@@ -24,7 +24,7 @@ import { AdminApiService } from './admin-api.service';
   template: `
     <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
       <div class="border-b border-[#E7E0D6] pb-5">
-        <p class="eyebrow-luxury text-[#B4653E]">Revenue &amp; Compliance</p>
+        <p class="eyebrow-luxury text-[#9A4E2A]">Revenue &amp; Compliance</p>
         <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Pricing Overrides &amp; Dynamic GST Rules</h1>
         <p class="mt-1 text-sm text-[#57534E]">
           Configure seasonal/festival rate overrides and database-driven Indian GST slabs.
@@ -32,7 +32,7 @@ import { AdminApiService } from './admin-api.service';
       </div>
 
       @if (statusMessage()) {
-        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 px-4 py-3 text-sm text-[#15803D]">
+        <div class="rounded-2xl border border-[#166534]/25 bg-emerald-50/80 px-4 py-3 text-sm text-[#166534]">
           {{ statusMessage() }}
         </div>
       }

@@ -26,7 +26,7 @@ import { BookingQuoteResponse, InrCurrencyPipe } from '@homestay/shared-models';
         </div>
       }
       @if (quote().discountAmount > 0) {
-        <div class="flex justify-between font-medium text-[#15803D]">
+        <div class="flex justify-between font-medium text-[#166534]">
           <span>Coupon savings ({{ quote().appliedCouponCode }})</span>
           <span>-{{ quote().discountAmount | inr }}</span>
         </div>

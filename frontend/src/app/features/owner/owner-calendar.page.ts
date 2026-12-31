@@ -23,7 +23,7 @@ import { OwnerApiService } from './owner-api.service';
 
       <div class="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[#E7E0D6] pb-5">
         <div>
-          <p class="eyebrow-luxury text-[#B4653E]">Leaf-Unit Inventory</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Leaf-Unit Inventory</p>
           <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Property Availability Calendar</h1>
           <p class="mt-1 text-sm text-[#57534E]">Click two dates below or use the drawer to block personal stays across leaf rooms.</p>
         </div>
@@ -56,7 +56,7 @@ import { OwnerApiService } from './owner-api.service';
       </div>
 
       @if (feedbackMsg()) {
-        <div class="mb-4 rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-sm text-[#15803D]">{{ feedbackMsg() }}</div>
+        <div class="mb-4 rounded-2xl border border-[#166534]/25 bg-emerald-50/80 p-3.5 text-sm text-[#166534]">{{ feedbackMsg() }}</div>
       }
       @if (errorMsg()) {
         <div class="mb-4 rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-sm text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
@@ -74,10 +74,10 @@ import { OwnerApiService } from './owner-api.service';
               <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 class="tabular-nums font-display text-2xl font-semibold text-[#1C1917]">{{ cal.propertyName }} · {{ cal.month }}</h2>
                 <div class="flex flex-wrap gap-3 text-xs text-[#57534E]">
-                  <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#15803D]"></span> Direct</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#128C7E]"></span> WhatsApp/OTA</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#166534]"></span> Direct</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#0D6B61]"></span> WhatsApp/OTA</span>
                   <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#57534E]"></span> Owner Block</span>
-                  <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#B4653E]"></span> Maintenance</span>
+                  <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-full bg-[#9A4E2A]"></span> Maintenance</span>
                 </div>
               </div>
 
@@ -102,14 +102,14 @@ import { OwnerApiService } from './owner-api.service';
                     [attr.data-testid]="'cal-day-' + day.date"
                     class="min-w-0 rounded-xl border p-1 transition sm:p-2"
                     [class.ring-2]="isDateSelected(day.date)"
-                    [class.ring-[#B4653E]]="isDateSelected(day.date)"
-                    [class.border-[#15803D]/35]="day.state === 'DIRECT'"
+                    [class.ring-[#9A4E2A]]="isDateSelected(day.date)"
+                    [class.border-[#166534]/35]="day.state === 'DIRECT'"
                     [class.bg-emerald-50]="day.state === 'DIRECT'"
-                    [class.border-[#128C7E]/35]="day.state === 'CHANNEL'"
+                    [class.border-[#0D6B61]/35]="day.state === 'CHANNEL'"
                     [class.bg-teal-50]="day.state === 'CHANNEL'"
                     [class.border-[#E7E0D6]]="day.state === 'OWNER_BLOCK' || day.state === 'OPEN'"
                     [class.bg-[#F2ECE4]]="day.state === 'OWNER_BLOCK'"
-                    [class.border-[#B4653E]/40]="day.state === 'MAINTENANCE'"
+                    [class.border-[#9A4E2A]/40]="day.state === 'MAINTENANCE'"
                     [class.bg-orange-50]="day.state === 'MAINTENANCE'"
                     [class.bg-white]="day.state === 'OPEN'"
                   >
@@ -151,7 +151,7 @@ import { OwnerApiService } from './owner-api.service';
           </div>
 
           <mat-card class="luxury-card h-fit min-w-0 p-5 sm:p-6">
-            <p class="eyebrow-luxury text-[#B4653E]">Self-Use Hold</p>
+            <p class="eyebrow-luxury text-[#9A4E2A]">Self-Use Hold</p>
             <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Block Personal Dates</h2>
             <p class="mt-1 text-xs text-[#57534E]">Blocking an Entire Villa atomically locks all child physical rooms.</p>
             <form (ngSubmit)="submitBlock()" class="mt-4 space-y-3">

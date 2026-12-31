@@ -28,7 +28,7 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
       <div class="mx-auto max-w-6xl px-4 sm:px-6">
         <div class="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p class="eyebrow-luxury text-[#B4653E]">Uttarakhand Destination Guide</p>
+            <p class="eyebrow-luxury text-[#9A4E2A]">Uttarakhand Destination Guide</p>
             <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">
               Private Villas in {{ cityDisplay() }}
             </h1>
@@ -51,7 +51,7 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
               [href]="conciergeUrl()"
               target="_blank"
               rel="noopener"
-              class="rounded-full border border-[#128C7E] bg-white px-4 py-2 text-xs font-semibold text-[#128C7E] transition hover:bg-[#128C7E]/10"
+              class="rounded-full border border-[#0D6B61] bg-white px-4 py-2 text-xs font-semibold text-[#0D6B61] transition hover:bg-[#0D6B61]/10"
             >
               Ask WhatsApp Concierge
             </a>
@@ -384,7 +384,7 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
               target="_blank"
               rel="noopener"
               data-testid="whatsapp-concierge-btn"
-              class="rounded-full bg-[#128C7E] px-5 py-2 text-xs font-semibold text-white transition hover:opacity-90"
+              class="rounded-full bg-[#0D6B61] px-5 py-2 text-xs font-semibold text-white transition hover:opacity-90"
             >
               Ask WhatsApp Concierge
             </a>
@@ -409,7 +409,7 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
 
           @if (showMap()) {
             <aside class="h-fit rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-luxury lg:sticky lg:top-36" data-testid="stays-map-panel">
-              <p class="eyebrow-luxury text-[#B4653E]">Mountain Coordinates &amp; Access</p>
+              <p class="eyebrow-luxury text-[#9A4E2A]">Mountain Coordinates &amp; Access</p>
               <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Map Locations</h2>
               <div class="mt-4 space-y-3">
                 @for (prop of sortedProperties(); track prop.id) {
@@ -447,7 +447,7 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
                       } @else {
                         <span class="text-[#57534E]">{{ prop.city }}, {{ prop.state }}</span>
                       }
-                      <a [routerLink]="['/villa', prop.slug]" [queryParams]="detailQueryParams()" class="font-semibold text-[#B4653E] hover:underline">
+                      <a [routerLink]="['/villa', prop.slug]" [queryParams]="detailQueryParams()" class="font-semibold text-[#9A4E2A] hover:underline">
                         View →
                       </a>
                     </div>

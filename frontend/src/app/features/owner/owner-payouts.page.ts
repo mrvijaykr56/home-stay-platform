@@ -19,7 +19,7 @@ import { OwnerApiService } from './owner-api.service';
 
       <div class="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[#E7E0D6] pb-5">
         <div>
-          <p class="eyebrow-luxury text-[#B4653E]">Append-Only Ledger</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Append-Only Ledger</p>
           <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Immutable Payout Statements</h1>
           <p class="mt-1 text-sm text-[#57534E]">Append-only booking earnings and Section 52 / Section 9(5) reconciliation.</p>
         </div>
@@ -74,12 +74,12 @@ import { OwnerApiService } from './owner-api.service';
           </mat-card>
           <mat-card class="luxury-card p-5">
             <span class="eyebrow-luxury text-[10px]">Net Payout (Settled / Pending)</span>
-            <p class="tabular-nums mt-2 font-display text-2xl font-semibold text-[#15803D]" data-testid="owner-net-total">{{ s.totalNetPayout | inr }}</p>
+            <p class="tabular-nums mt-2 font-display text-2xl font-semibold text-[#166534]" data-testid="owner-net-total">{{ s.totalNetPayout | inr }}</p>
             <p class="tabular-nums mt-1 text-[11px] text-[#57534E]">Settled: {{ s.settledPayout | inr }} · Pending: {{ s.pendingPayout | inr }}</p>
           </mat-card>
         </div>
 
-        <mat-card class="luxury-card min-w-0 overflow-x-auto p-5">
+        <mat-card tabindex="0" role="region" aria-label="Owner payout ledger table" class="luxury-card min-w-0 overflow-x-auto p-5">
           <table class="w-full text-left text-xs">
             <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
               <tr>
@@ -102,7 +102,7 @@ import { OwnerApiService } from './owner-api.service';
                     <span
                       class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
                       [class.bg-emerald-50]="e.entryType === 'BOOKING'"
-                      [class.text-[#15803D]]="e.entryType === 'BOOKING'"
+                      [class.text-[#166534]]="e.entryType === 'BOOKING'"
                       [class.bg-red-50]="e.entryType === 'REFUND_ADJUSTMENT'"
                       [class.text-[#B91C1C]]="e.entryType === 'REFUND_ADJUSTMENT'"
                     >

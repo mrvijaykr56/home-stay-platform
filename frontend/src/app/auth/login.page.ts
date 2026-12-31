@@ -27,14 +27,14 @@ type AuthMode = 'otp' | 'password';
 
       <main class="flex min-h-[calc(100vh-4.5rem)] items-center justify-center p-4">
         <div class="w-full max-w-md rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-luxury sm:p-7">
-          <p class="eyebrow-luxury text-[#B4653E]">Account Sign In</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Account Sign In</p>
           <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917]">Sign In to Haven &amp; Hearth</h1>
           <p class="mt-1 text-xs leading-relaxed text-[#57534E]">
             Guests and Caretakers sign in via Mobile OTP. Homeowners and Super Admins use email &amp; password.
           </p>
 
           @if (auth.user(); as currentUser) {
-            <div class="mt-4 rounded-xl border border-[#15803D]/25 bg-emerald-50/70 p-3.5 text-xs text-[#15803D]" data-testid="already-signed-in-banner">
+            <div class="mt-4 rounded-xl border border-[#166534]/25 bg-emerald-50/70 p-3.5 text-xs text-[#166534]" data-testid="already-signed-in-banner">
               <p>
                 Signed in as <strong>{{ currentUser.fullName }}</strong> ({{ currentUser.role }}).
               </p>
@@ -51,7 +51,7 @@ type AuthMode = 'otp' | 'password';
                   type="button"
                   (click)="signOutCurrent()"
                   data-testid="login-switch-account-btn"
-                  class="rounded-full border border-[#15803D]/30 bg-white px-4 py-1.5 font-semibold text-[#15803D] transition hover:bg-[#FAF8F5]"
+                  class="rounded-full border border-[#166534]/30 bg-white px-4 py-1.5 font-semibold text-[#166534] transition hover:bg-[#FAF8F5]"
                 >
                   Sign Out
                 </button>

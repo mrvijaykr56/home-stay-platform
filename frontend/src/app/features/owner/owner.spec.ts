@@ -212,4 +212,33 @@ describe('Owner Portal Feature', () => {
     expect(fixture.componentInstance.selectedMonth).toBe('2028-03');
     httpMock.verify();
   });
+
+  it('makes overflow-x-auto payout ledger card keyboard focusable with role=region (ISS-066)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(OwnerPayoutsPageComponent);
+    fixture.detectChanges();
+
+    httpMock
+      .expectOne((r) => r.url.startsWith(`${API_BASE_URL}/api/v1/owner/payouts`))
+      .flush({
+        month: '2026-12',
+        totalGrossTariff: 10000,
+        totalMealRevenue: 0,
+        totalCommission: 2200,
+        totalGstOnCommission: 396,
+        totalTcsDeducted: 0,
+        totalNetPayout: 7404,
+        settledPayout: 0,
+        pendingPayout: 7404,
+        entries: [],
+      });
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const scrollRegion = (fixture.nativeElement as HTMLElement).querySelector('.overflow-x-auto');
+    expect(scrollRegion).toBeTruthy();
+    expect(scrollRegion?.getAttribute('tabindex')).toBe('0');
+    expect(scrollRegion?.getAttribute('role')).toBe('region');
+    httpMock.verify();
+  });
 });

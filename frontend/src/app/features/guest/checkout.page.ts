@@ -20,7 +20,7 @@ import { QuoteSummaryComponent } from './quote-summary.component';
     <div class="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:py-12">
       <div class="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E0D6] pb-5">
         <div>
-          <p class="eyebrow-luxury text-[#B4653E]">Secure Reservation</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Secure Reservation</p>
           <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">
             Complete Your Booking
           </h1>
@@ -89,7 +89,7 @@ import { QuoteSummaryComponent } from './quote-summary.component';
         <div class="space-y-6 lg:col-span-2">
           @if (!auth.isAuthenticated()) {
             <section class="rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-luxury">
-              <p class="eyebrow-luxury text-[#B4653E]">Step 1 · Mobile Verification</p>
+              <p class="eyebrow-luxury text-[#9A4E2A]">Step 1 · Mobile Verification</p>
               <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Verify Mobile Number</h2>
               <p class="mt-1 text-xs text-[#57534E]">
                 Sign in with your mobile OTP to lock your 10-minute checkout hold and receive your sequential GST invoice.
@@ -157,15 +157,15 @@ import { QuoteSummaryComponent } from './quote-summary.component';
               </div>
             </section>
           } @else {
-            <section class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/50 p-5">
-              <p class="text-xs font-semibold text-[#15803D]">
+            <section class="rounded-2xl border border-[#166534]/25 bg-emerald-50/50 p-5">
+              <p class="text-xs font-semibold text-[#166534]">
                 ✓ Phone Verified · {{ auth.user()?.phone || auth.user()?.email || auth.user()?.fullName }}
               </p>
             </section>
           }
 
           <section class="rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-luxury">
-            <p class="eyebrow-luxury text-[#B4653E]">Step 2 · Guest Details &amp; Arrival Readiness</p>
+            <p class="eyebrow-luxury text-[#9A4E2A]">Step 2 · Guest Details &amp; Arrival Readiness</p>
             <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Guest Details</h2>
             <p class="tabular-nums mt-1 text-xs font-medium text-[#57534E]">
               Check-in {{ checkIn }} · Check-out {{ checkOut }} · {{ adults }} adults, {{ children }} children
@@ -202,6 +202,11 @@ import { QuoteSummaryComponent } from './quote-summary.component';
                   data-testid="checkout-guest-email-input"
                   class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2 text-sm"
                 />
+                @if (fieldErrors()['guestEmail']) {
+                  <p class="mt-1 text-[11px] text-[#B91C1C]" data-testid="checkout-email-error">
+                    {{ fieldErrors()['guestEmail'] }}
+                  </p>
+                }
               </div>
               <div class="sm:col-span-2">
                 <label for="checkout-requests" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
@@ -229,7 +234,7 @@ import { QuoteSummaryComponent } from './quote-summary.component';
         </div>
 
         <aside class="h-fit rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-luxury">
-          <p class="eyebrow-luxury text-[#B4653E]">Itinerary Summary</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Itinerary Summary</p>
           <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Price Summary</h2>
 
           @if (quoteLoading()) {
@@ -254,7 +259,7 @@ import { QuoteSummaryComponent } from './quote-summary.component';
             </button>
           } @else {
             <div class="mt-5 space-y-3 border-t border-[#E7E0D6] pt-4">
-              <div class="rounded-xl border border-[#15803D]/25 bg-emerald-50/70 p-3 text-xs text-[#15803D]">
+              <div class="rounded-xl border border-[#166534]/25 bg-emerald-50/70 p-3 text-xs text-[#166534]">
                 Hold <strong>{{ hold()!.bookingCode }}</strong> locked (Order: {{ hold()!.razorpayOrderId }}).
               </div>
               <button
@@ -426,6 +431,13 @@ export class CheckoutPageComponent implements OnInit, OnDestroy {
 
   lockAndProceedToPay(): void {
     if (this.holding() || this.holdExpired() || !this.unitId || !this.checkIn || !this.checkOut) return;
+    const trimmedEmail = this.guestEmail.trim();
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      const msg = 'Enter a valid email address for GST invoice delivery.';
+      this.fieldErrors.set({ guestEmail: msg });
+      this.errorMsg.set(msg);
+      return;
+    }
     this.holding.set(true);
     this.errorMsg.set(null);
     this.fieldErrors.set({});

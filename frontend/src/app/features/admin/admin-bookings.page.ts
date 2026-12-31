@@ -22,13 +22,13 @@ import { AdminApiService } from './admin-api.service';
   template: `
     <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
       <div class="border-b border-[#E7E0D6] pb-5">
-        <p class="eyebrow-luxury text-[#B4653E]">Concierge Desk &amp; Staff Assignment</p>
+        <p class="eyebrow-luxury text-[#9A4E2A]">Concierge Desk &amp; Staff Assignment</p>
         <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Unified Bookings, Manual WhatsApp &amp; Caretakers</h1>
         <p class="mt-1 text-sm text-[#57534E]">Create source-aware 60–360 min WhatsApp holds, manage cancellations, and assign property caretakers.</p>
       </div>
 
       @if (feedback()) {
-        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-sm text-[#15803D]">{{ feedback() }}</div>
+        <div class="rounded-2xl border border-[#166534]/25 bg-emerald-50/80 p-3.5 text-sm text-[#166534]">{{ feedback() }}</div>
       }
       @if (errorMsg()) {
         <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-sm text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
@@ -116,7 +116,7 @@ import { AdminApiService } from './admin-api.service';
               <div class="h-10 animate-pulse rounded-xl bg-[#F2ECE4]"></div>
             </div>
           } @else {
-            <div class="mt-4 w-full min-w-0 overflow-x-auto">
+            <div tabindex="0" role="region" aria-label="Unified reservations table" class="mt-4 w-full min-w-0 overflow-x-auto">
               <table class="w-full text-left text-xs">
                 <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                   <tr>
@@ -152,7 +152,7 @@ import { AdminApiService } from './admin-api.service';
                           <button
                             type="button"
                             (click)="copyLink(b.paymentLinkUrl!)"
-                            class="ml-1.5 text-[11px] font-semibold text-[#B4653E] hover:underline"
+                            class="ml-1.5 text-[11px] font-semibold text-[#9A4E2A] hover:underline"
                           >
                             Copy
                           </button>
@@ -189,7 +189,7 @@ import { AdminApiService } from './admin-api.service';
 
         <div class="min-w-0 space-y-6">
           <mat-card class="luxury-card min-w-0 max-w-full p-5 sm:p-6">
-            <p class="eyebrow-luxury text-[#128C7E]">Concierge Desk</p>
+            <p class="eyebrow-luxury text-[#0D6B61]">Concierge Desk</p>
             <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Manual WhatsApp Booking</h2>
             <p class="mt-1 text-xs text-[#57534E]">Generates a 60–360 minute Leaf-Unit lock and Razorpay Payment Link.</p>
 
@@ -266,8 +266,8 @@ import { AdminApiService } from './admin-api.service';
             </form>
 
             @if (createdHold(); as ch) {
-              <div class="mt-4 rounded-xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-xs" data-testid="manual-wa-payment-link">
-                <p class="font-semibold text-[#15803D]">Hold {{ ch.bookingCode }} created ({{ ch.holdTtlMinutes }}m)</p>
+              <div class="mt-4 rounded-xl border border-[#166534]/25 bg-emerald-50/80 p-3.5 text-xs" data-testid="manual-wa-payment-link">
+                <p class="font-semibold text-[#166534]">Hold {{ ch.bookingCode }} created ({{ ch.holdTtlMinutes }}m)</p>
                 <a
                   [href]="ch.paymentLinkUrl || '#'"
                   target="_blank"

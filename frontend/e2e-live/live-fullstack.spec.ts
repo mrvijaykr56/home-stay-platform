@@ -48,6 +48,32 @@ function clearSyntheticE2eBlocksForDate(checkIn: string, checkOut: string): void
   execFileSync('docker', ['exec', 'homestay-postgres', 'psql', '-U', 'homestay', '-d', 'homestay', '-c', sql]);
 }
 
+function cleanupLiveFullstackArtifacts(guestPhone: string, todayIso: string): void {
+  const sql = `
+    DELETE FROM availability_blocks WHERE booking_id IN (SELECT b.id FROM bookings b JOIN users u ON b.guest_id = u.id WHERE u.phone = '${guestPhone}');
+    DELETE FROM guest_kyc WHERE booking_id IN (SELECT b.id FROM bookings b JOIN users u ON b.guest_id = u.id WHERE u.phone = '${guestPhone}');
+    DELETE FROM booking_inspection_photos WHERE booking_id IN (SELECT b.id FROM bookings b JOIN users u ON b.guest_id = u.id WHERE u.phone = '${guestPhone}');
+    DELETE FROM booking_refunds WHERE booking_id IN (SELECT b.id FROM bookings b JOIN users u ON b.guest_id = u.id WHERE u.phone = '${guestPhone}');
+    DELETE FROM invoices WHERE booking_id IN (SELECT b.id FROM bookings b JOIN users u ON b.guest_id = u.id WHERE u.phone = '${guestPhone}');
+    ALTER TABLE payout_ledger DISABLE TRIGGER ALL;
+    DELETE FROM payout_ledger WHERE booking_id IN (SELECT b.id FROM bookings b JOIN users u ON b.guest_id = u.id WHERE u.phone = '${guestPhone}');
+    ALTER TABLE payout_ledger ENABLE TRIGGER ALL;
+    DELETE FROM outbox_events WHERE aggregate_id IN (SELECT b.id FROM bookings b JOIN users u ON b.guest_id = u.id WHERE u.phone = '${guestPhone}');
+    DELETE FROM bookings WHERE guest_id IN (SELECT id FROM users WHERE phone = '${guestPhone}');
+    DELETE FROM pricing_overrides WHERE label = 'Live E2E Override';
+  `;
+  execFileSync('docker', ['exec', 'homestay-postgres', 'psql', '-U', 'homestay', '-d', 'homestay', '-c', sql]);
+  const keysRaw = execFileSync(
+    'docker',
+    ['exec', 'homestay-redis', 'redis-cli', '--raw', 'KEYS', `lock:unit:*:${todayIso}*`],
+    { encoding: 'utf8' },
+  ).trim();
+  const keys = keysRaw.split(/\r?\n/).map((k) => k.trim()).filter(Boolean);
+  if (keys.length > 0) {
+    execFileSync('docker', ['exec', 'homestay-redis', 'redis-cli', 'DEL', ...keys]);
+  }
+}
+
 function resetOtpRedisKeys(normalizedPhone: string): void {
   execFileSync('docker', [
     'exec',
@@ -760,6 +786,9 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
         opsCtx.close(),
         adminCtx.close(),
       ]);
+      cleanupLiveFullstackArtifacts(scenario.guestPhone, todayIst);
+      resetOtpRedisKeys(scenario.guestPhone);
+      resetOtpRedisKeys(scenario.caretakerPhone);
     }
   });
 });

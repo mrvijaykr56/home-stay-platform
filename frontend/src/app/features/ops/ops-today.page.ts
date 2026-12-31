@@ -20,7 +20,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
     <div class="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <div class="flex flex-wrap items-end justify-between gap-3 border-b border-[#E7E0D6] pb-4">
         <div>
-          <p class="eyebrow-luxury text-[#B4653E]">Field Roster &amp; Kitchen Order Ticket</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Field Roster &amp; Kitchen Order Ticket</p>
           <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917]">Today's Operations</h1>
           <p class="mt-0.5 text-xs text-[#57534E]">Arrivals, departures &amp; Kitchen Order Ticket headcounts.</p>
         </div>
@@ -70,20 +70,20 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
       } @else if (roster(); as r) {
         <mat-card class="luxury-card p-5" data-testid="ops-meal-headcounts">
           <div class="flex items-center justify-between">
-            <h2 class="eyebrow-luxury text-[#B4653E]">KOT Meal Headcounts ({{ r.date }})</h2>
+            <h2 class="eyebrow-luxury text-[#9A4E2A]">KOT Meal Headcounts ({{ r.date }})</h2>
           </div>
           <div class="mt-3 grid grid-cols-5 gap-2 text-center">
-            <div class="rounded-xl border border-[#15803D]/20 bg-emerald-50/70 p-2.5">
-              <p class="text-[11px] font-medium text-[#15803D]">Veg</p>
-              <p class="tabular-nums font-display text-2xl font-semibold text-[#15803D]">{{ r.mealHeadcounts.vegAdults }}</p>
+            <div class="rounded-xl border border-[#166534]/20 bg-emerald-50/70 p-2.5">
+              <p class="text-[11px] font-medium text-[#166534]">Veg</p>
+              <p class="tabular-nums font-display text-2xl font-semibold text-[#166534]">{{ r.mealHeadcounts.vegAdults }}</p>
             </div>
-            <div class="rounded-xl border border-[#B4653E]/25 bg-[#FAF8F5] p-2.5">
-              <p class="text-[11px] font-medium text-[#B4653E]">Non-Veg</p>
-              <p class="tabular-nums font-display text-2xl font-semibold text-[#B4653E]">{{ r.mealHeadcounts.nonVegAdults }}</p>
+            <div class="rounded-xl border border-[#9A4E2A]/25 bg-[#FAF8F5] p-2.5">
+              <p class="text-[11px] font-medium text-[#9A4E2A]">Non-Veg</p>
+              <p class="tabular-nums font-display text-2xl font-semibold text-[#9A4E2A]">{{ r.mealHeadcounts.nonVegAdults }}</p>
             </div>
-            <div class="rounded-xl border border-[#128C7E]/25 bg-[#FAF8F5] p-2.5">
-              <p class="text-[11px] font-medium text-[#128C7E]">Jain</p>
-              <p class="tabular-nums font-display text-2xl font-semibold text-[#128C7E]">{{ r.mealHeadcounts.jainAdults }}</p>
+            <div class="rounded-xl border border-[#0D6B61]/25 bg-[#FAF8F5] p-2.5">
+              <p class="text-[11px] font-medium text-[#0D6B61]">Jain</p>
+              <p class="tabular-nums font-display text-2xl font-semibold text-[#0D6B61]">{{ r.mealHeadcounts.jainAdults }}</p>
             </div>
             <div class="rounded-xl border border-[#B45309]/25 bg-[#FEF3C7]/60 p-2.5">
               <p class="text-[11px] font-medium text-[#B45309]">Kids</p>

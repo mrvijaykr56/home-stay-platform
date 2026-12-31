@@ -40,7 +40,7 @@ import { AdminApiService } from './admin-api.service';
   template: `
     <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
       <div class="border-b border-[#E7E0D6] pb-5">
-        <p class="eyebrow-luxury text-[#B4653E]">Hospitality Portfolio Management</p>
+        <p class="eyebrow-luxury text-[#9A4E2A]">Hospitality Portfolio Management</p>
         <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Property Onboarding &amp; Catalog</h1>
         <p class="mt-1 text-sm text-[#57534E]">
           Configure villas, parent/child units, meal plans, R2 public media, and promotional coupons.
@@ -48,7 +48,7 @@ import { AdminApiService } from './admin-api.service';
       </div>
 
       @if (statusMessage()) {
-        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 px-4 py-3 text-sm text-[#15803D]">
+        <div class="rounded-2xl border border-[#166534]/25 bg-emerald-50/80 px-4 py-3 text-sm text-[#166534]">
           {{ statusMessage() }}
         </div>
       }
@@ -64,7 +64,7 @@ import { AdminApiService } from './admin-api.service';
           <div class="h-64 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
         </div>
       } @else {
-        <mat-tab-group>
+        <mat-tab-group [selectedIndex]="activeTabIndex()" (selectedIndexChange)="activeTabIndex.set($event)">
           <mat-tab label="Properties">
             <div class="mt-5 grid gap-6 lg:grid-cols-2">
               <mat-card class="luxury-card min-w-0 p-5 sm:p-6">
@@ -148,7 +148,7 @@ import { AdminApiService } from './admin-api.service';
                         <p class="font-semibold text-[#1C1917]">{{ p.name }}</p>
                         <p class="text-xs text-[#57534E]">
                           {{ p.city }}, {{ p.state }} · /villa/{{ p.slug }} ·
-                          <span class="font-semibold" [class.text-[#15803D]]="p.published" [class.text-[#B45309]]="!p.published">
+                          <span class="font-semibold" [class.text-[#166534]]="p.published" [class.text-[#B45309]]="!p.published">
                             {{ p.published ? 'LIVE' : 'DRAFT' }}
                           </span>
                         </p>
@@ -236,7 +236,7 @@ import { AdminApiService } from './admin-api.service';
                     <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2.5 text-xs">
                       <div class="tabular-nums">
                         <strong class="text-[#1C1917]">{{ u.name }}</strong> ({{ u.unitType }}) · {{ u.weekdayPrice | inr }} / {{ u.weekendPrice | inr }}
-                        <span class="ml-1.5 text-[10px] font-semibold" [class.text-[#15803D]]="u.active" [class.text-[#57534E]]="!u.active">
+                        <span class="ml-1.5 text-[10px] font-semibold" [class.text-[#166534]]="u.active" [class.text-[#57534E]]="!u.active">
                           {{ u.active ? 'ACTIVE' : 'INACTIVE' }}
                         </span>
                       </div>
@@ -303,7 +303,7 @@ import { AdminApiService } from './admin-api.service';
                 </div>
 
                 <div class="mt-6 border-t border-[#E7E0D6] pt-4">
-                  <h3 class="eyebrow-luxury text-[#B4653E]">Upload Public R2 Photo</h3>
+                  <h3 class="eyebrow-luxury text-[#9A4E2A]">Upload Public R2 Photo</h3>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/avif"
@@ -339,7 +339,7 @@ import { AdminApiService } from './admin-api.service';
                         <img [src]="m.cdnUrl" [alt]="m.caption || 'Property image'" class="h-24 w-full rounded-lg object-cover" />
                         <p class="mt-1.5 truncate font-medium text-[#1C1917]">{{ m.caption || m.r2Key }}</p>
                         <div class="mt-1.5 flex items-center justify-between gap-2">
-                          <span class="text-[10px] font-semibold text-[#B4653E]">{{ m.hero ? 'HERO IMAGE' : 'Order #' + m.displayOrder }}</span>
+                          <span class="text-[10px] font-semibold text-[#9A4E2A]">{{ m.hero ? 'HERO IMAGE' : 'Order #' + m.displayOrder }}</span>
                           <div class="flex gap-1.5">
                             @if (!m.hero) {
                               <button mat-stroked-button type="button" (click)="setHeroMedia(m)" class="!rounded-full">Make Hero</button>
@@ -453,8 +453,22 @@ export class AdminPropertiesPageComponent implements OnInit {
     () => this.properties().find((p) => p.id === this.selectedPropertyId())?.name ?? '',
   );
 
+  private editingPropertyMeta: {
+    latitude: number | null;
+    longitude: number | null;
+    amenities: string[];
+    policies: Record<string, unknown>;
+  } = {
+    latitude: null,
+    longitude: null,
+    amenities: ['Private Pool'],
+    policies: {},
+  };
+
   mediaCaption = '';
   mediaHero = false;
+  readonly activeTabIndex = signal(0);
+  private initialLoadDone = false;
 
   propForm = {
     ownerId: '',
@@ -516,9 +530,12 @@ export class AdminPropertiesPageComponent implements OnInit {
   }
 
   loadAll(): void {
-    this.loadingProperties.set(true);
+    if (!this.initialLoadDone) {
+      this.loadingProperties.set(true);
+    }
     this.api.listProperties().subscribe({
       next: (page) => {
+        this.initialLoadDone = true;
         this.properties.set(page.content);
         this.loadingProperties.set(false);
         if (!this.selectedPropertyId() && page.content.length > 0) {
@@ -526,6 +543,7 @@ export class AdminPropertiesPageComponent implements OnInit {
         }
       },
       error: (err) => {
+        this.initialLoadDone = true;
         this.loadingProperties.set(false);
         this.errorMessage.set(parseProblemError(err, 'Failed loading properties').message);
       },
@@ -542,6 +560,12 @@ export class AdminPropertiesPageComponent implements OnInit {
 
   editProperty(p: PropertyDto): void {
     this.editingPropertyId.set(p.id);
+    this.editingPropertyMeta = {
+      latitude: p.latitude,
+      longitude: p.longitude,
+      amenities: [...(p.amenities ?? [])],
+      policies: { ...(p.policies ?? {}) },
+    };
     this.propForm = {
       ownerId: p.ownerId,
       name: p.name,
@@ -558,6 +582,12 @@ export class AdminPropertiesPageComponent implements OnInit {
 
   cancelEditProperty(): void {
     this.editingPropertyId.set(null);
+    this.editingPropertyMeta = {
+      latitude: null,
+      longitude: null,
+      amenities: ['Private Pool'],
+      policies: {},
+    };
     this.propForm.name = '';
     this.propForm.slug = '';
     this.propForm.address = '';
@@ -568,17 +598,23 @@ export class AdminPropertiesPageComponent implements OnInit {
     const existingId = this.editingPropertyId();
     const payload = {
       ...this.propForm,
-      latitude: null,
-      longitude: null,
+      latitude: existingId ? this.editingPropertyMeta.latitude : null,
+      longitude: existingId ? this.editingPropertyMeta.longitude : null,
       gstin: this.propForm.gstRegistered ? this.propForm.gstin : null,
-      amenities: ['Private Pool'],
-      policies: {},
+      amenities: existingId ? [...this.editingPropertyMeta.amenities] : ['Private Pool'],
+      policies: existingId ? { ...this.editingPropertyMeta.policies } : {},
     };
     const obs = existingId
       ? this.api.updateProperty(existingId, payload)
       : this.api.createProperty(payload);
     this.runAction(obs, existingId ? 'Property updated.' : 'Property saved.', (saved) => {
       this.editingPropertyId.set(null);
+      this.editingPropertyMeta = {
+        latitude: null,
+        longitude: null,
+        amenities: ['Private Pool'],
+        policies: {},
+      };
       this.loadAll();
       this.selectProperty(saved.id);
     });

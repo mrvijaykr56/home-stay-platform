@@ -32,7 +32,7 @@ interface MapLocationInfo {
     <div class="mx-auto max-w-3xl space-y-6 px-4 py-10 sm:px-6 lg:py-12">
       <div class="overflow-hidden rounded-2xl border border-[#E7E0D6] bg-white shadow-luxury">
         <div class="border-b border-[#E7E0D6] bg-[#FAF8F5] px-6 py-5">
-          <p class="eyebrow-luxury text-[#B4653E]">Reservation Itinerary</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Reservation Itinerary</p>
           <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
             <h1 class="tabular-nums font-display text-3xl font-semibold text-[#1C1917]">
               Booking {{ code() }}
@@ -80,10 +80,10 @@ interface MapLocationInfo {
               </div>
             } @else if (b.status === 'CONFIRMED') {
               <div
-                class="rounded-2xl border border-[#15803D]/25 bg-[#1F3A32] p-6 text-[#FAF8F5]"
+                class="rounded-2xl border border-[#166534]/25 bg-[#1F3A32] p-6 text-[#FAF8F5]"
                 data-testid="booking-confirmed-banner"
               >
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-[#15803D] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white">
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-[#166534] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white">
                   ✓ Reservation Confirmed
                 </span>
                 <p class="tabular-nums mt-3 font-display text-2xl font-semibold text-white">
@@ -156,7 +156,7 @@ interface MapLocationInfo {
                       </div>
                     }
                     @if (detail.discountAmount > 0) {
-                      <div class="flex justify-between text-[#15803D]">
+                      <div class="flex justify-between text-[#166534]">
                         <span>Discount</span>
                         <span class="font-medium">-{{ detail.discountAmount | inr }}</span>
                       </div>
@@ -192,14 +192,14 @@ interface MapLocationInfo {
 
       @if (booking()?.status === 'CONFIRMED') {
         <div class="rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-luxury">
-          <p class="eyebrow-luxury text-[#B4653E]">Mandatory Check-In Readiness</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Mandatory Check-In Readiness</p>
           <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Pre-Arrival Guest KYC Upload</h2>
           <p class="mt-1 text-xs text-[#57534E]">
             Documents are stored in our private encrypted KYC vault and accessible to your estate caretaker solely via 5-minute signed URLs.
           </p>
 
           @if (kycSuccess()) {
-            <div class="mt-4 rounded-xl border border-[#15803D]/25 bg-emerald-50/70 p-3.5 text-xs font-medium text-[#15803D]" data-testid="kyc-success-banner">
+            <div class="mt-4 rounded-xl border border-[#166534]/25 bg-emerald-50/70 p-3.5 text-xs font-medium text-[#166534]" data-testid="kyc-success-banner">
               ✓ Uploaded {{ kycSuccess()!.idType }} for {{ kycSuccess()!.guestName }}.
             </div>
           }
@@ -304,7 +304,7 @@ interface MapLocationInfo {
                       class="rounded-full px-2.5 py-0.5 text-[10px] font-semibold"
                       [class]="
                         item.verified
-                          ? 'bg-emerald-50 text-[#15803D]'
+                          ? 'bg-emerald-50 text-[#166534]'
                           : 'bg-[#FEF3C7] text-[#B45309]'
                       "
                     >

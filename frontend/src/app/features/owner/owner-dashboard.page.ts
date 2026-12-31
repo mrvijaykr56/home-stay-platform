@@ -24,7 +24,7 @@ import { OwnerApiService } from './owner-api.service';
         </div>
       } @else if (dashboard(); as d) {
         <div class="mb-6 border-b border-[#E7E0D6] pb-5">
-          <p class="eyebrow-luxury text-[#B4653E]">Estate Performance &amp; Settlements</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Estate Performance &amp; Settlements</p>
           <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Welcome, {{ d.ownerName }}</h1>
           <p class="mt-1 text-sm text-[#57534E]">Live 30-day portfolio occupancy and net owner settlement metrics.</p>
         </div>
@@ -36,7 +36,7 @@ import { OwnerApiService } from './owner-api.service';
           </mat-card>
           <mat-card class="luxury-card p-5">
             <span class="eyebrow-luxury text-[10px]">MTD Net Payout</span>
-            <p class="tabular-nums mt-2 font-display text-3xl font-semibold text-[#15803D]" data-testid="owner-mtd-payout">{{ d.mtdNetPayout | inr }}</p>
+            <p class="tabular-nums mt-2 font-display text-3xl font-semibold text-[#166534]" data-testid="owner-mtd-payout">{{ d.mtdNetPayout | inr }}</p>
           </mat-card>
           <mat-card class="luxury-card p-5">
             <span class="eyebrow-luxury text-[10px]">YTD Net Payout</span>
@@ -82,7 +82,7 @@ import { OwnerApiService } from './owner-api.service';
                     <p class="tabular-nums text-xs text-[#57534E]">{{ b.checkIn }} → {{ b.checkOut }} · {{ b.guests }} guests</p>
                   </div>
                   <div class="text-right">
-                    <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#15803D]">{{ b.status }}</span>
+                    <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#166534]">{{ b.status }}</span>
                     <p class="tabular-nums mt-1 text-xs font-semibold text-[#1C1917]">{{ b.netAmount | inr }}</p>
                   </div>
                 </div>

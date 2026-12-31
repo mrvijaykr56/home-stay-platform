@@ -22,7 +22,7 @@ import { AdminApiService } from './admin-api.service';
     <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
       <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[#E7E0D6] pb-5">
         <div>
-          <p class="eyebrow-luxury text-[#B4653E]">India GST ECO &amp; Settlements</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">India GST ECO &amp; Settlements</p>
           <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Finance Ledger, Settlements &amp; GSTR-8</h1>
           <p class="mt-1 text-sm text-[#57534E]">Append-only homeowner payouts, sequential FY GST invoices, and Section 52 0.5% TCS exports.</p>
         </div>
@@ -42,7 +42,7 @@ import { AdminApiService } from './admin-api.service';
       </div>
 
       @if (feedback()) {
-        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-sm text-[#15803D]">{{ feedback() }}</div>
+        <div class="rounded-2xl border border-[#166534]/25 bg-emerald-50/80 p-3.5 text-sm text-[#166534]">{{ feedback() }}</div>
       }
       @if (errorMsg()) {
         <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-sm text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
@@ -56,10 +56,10 @@ import { AdminApiService } from './admin-api.service';
           data-testid="settle-modal"
         >
           <div class="w-full max-w-md rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-xl">
-            <p class="eyebrow-luxury text-[#B4653E]">Bank Remittance</p>
+            <p class="eyebrow-luxury text-[#9A4E2A]">Bank Remittance</p>
             <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Settle Payout · {{ target.bookingCode }}</h2>
             <p class="mt-1 text-xs text-[#57534E]">
-              Owner: <strong class="text-[#1C1917]">{{ target.ownerName }}</strong> · Net Payout: <strong class="tabular-nums text-[#15803D]">{{ target.netOwnerPayout | inr:2 }}</strong>
+              Owner: <strong class="text-[#1C1917]">{{ target.ownerName }}</strong> · Net Payout: <strong class="tabular-nums text-[#166534]">{{ target.netOwnerPayout | inr:2 }}</strong>
             </p>
             <div class="mt-4">
               <label for="settle-utr" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
@@ -108,7 +108,7 @@ import { AdminApiService } from './admin-api.service';
       } @else {
         <mat-tab-group>
           <mat-tab label="Payout Ledger">
-            <mat-card class="luxury-card mt-5 w-full min-w-0 max-w-full overflow-x-auto p-5">
+            <mat-card tabindex="0" role="region" aria-label="Admin payout ledger table" class="luxury-card mt-5 w-full min-w-0 max-w-full overflow-x-auto p-5">
               <table class="w-full text-left text-xs">
                 <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                   <tr>
@@ -186,11 +186,11 @@ import { AdminApiService } from './admin-api.service';
                   </mat-card>
                   <mat-card class="luxury-card p-4">
                     <span class="eyebrow-luxury text-[10px]">Total TCS Collected</span>
-                    <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#15803D]" data-testid="gstr8-total-tcs">{{ g.totalTcsDeducted | inr:2 }}</p>
+                    <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#166534]" data-testid="gstr8-total-tcs">{{ g.totalTcsDeducted | inr:2 }}</p>
                   </mat-card>
                 </div>
 
-                <mat-card class="luxury-card w-full min-w-0 max-w-full overflow-x-auto p-5">
+                <mat-card tabindex="0" role="region" aria-label="GSTR-8 TCS breakdown table" class="luxury-card w-full min-w-0 max-w-full overflow-x-auto p-5">
                   <table class="w-full text-left text-xs">
                     <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                       <tr>
@@ -225,7 +225,7 @@ import { AdminApiService } from './admin-api.service';
           </mat-tab>
 
           <mat-tab label="Sequential FY Invoices">
-            <mat-card class="luxury-card mt-5 w-full min-w-0 max-w-full overflow-x-auto p-5">
+            <mat-card tabindex="0" role="region" aria-label="Sequential FY invoices table" class="luxury-card mt-5 w-full min-w-0 max-w-full overflow-x-auto p-5">
               <table class="w-full text-left text-xs">
                 <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                   <tr>

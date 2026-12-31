@@ -174,7 +174,7 @@ const EXPERIENCE_CHIPS: ExperienceChip[] = [
     <section id="collections" class="mx-auto max-w-6xl px-4 py-14 sm:px-6">
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p class="eyebrow-luxury text-[#B4653E]">Featured Collection</p>
+          <p class="eyebrow-luxury text-[#9A4E2A]">Featured Collection</p>
           <h2 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">
             Featured Uttarakhand Estates for Group Getaways
           </h2>
@@ -187,7 +187,7 @@ const EXPERIENCE_CHIPS: ExperienceChip[] = [
           target="_blank"
           rel="noopener"
           data-testid="whatsapp-concierge-btn"
-          class="inline-flex items-center gap-2 rounded-full border border-[#128C7E] bg-white px-4 py-2 text-xs font-semibold text-[#128C7E] transition hover:bg-[#128C7E]/10"
+          class="inline-flex items-center gap-2 rounded-full border border-[#0D6B61] bg-white px-4 py-2 text-xs font-semibold text-[#0D6B61] transition hover:bg-[#0D6B61]/10"
         >
           Chat on WhatsApp
         </a>
@@ -239,7 +239,7 @@ const EXPERIENCE_CHIPS: ExperienceChip[] = [
 
     <section class="border-t border-[#E7E0D6] bg-[#F2ECE4]/55 py-14">
       <div class="mx-auto max-w-6xl px-4 sm:px-6">
-        <p class="eyebrow-luxury text-[#B4653E]">Explore Kumaon &amp; Garhwal</p>
+        <p class="eyebrow-luxury text-[#9A4E2A]">Explore Kumaon &amp; Garhwal</p>
         <h2 class="mt-1 font-display text-3xl font-semibold text-[#1C1917]">Curated Uttarakhand Hubs</h2>
 
         <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:grid-rows-2">

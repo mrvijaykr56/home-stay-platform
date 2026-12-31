@@ -34,11 +34,12 @@ import { FormsModule } from '@angular/forms';
             @for (dest of quickCities; track dest) {
               <button
                 type="button"
-                (mousedown)="pickCity(dest)"
+                (mousedown)="$event.preventDefault()"
+                (click)="pickCity(dest)"
                 class="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-medium text-[#1C1917] hover:bg-[#FAF8F5]"
               >
                 <span>{{ dest }}</span>
-                <span class="text-[10px] text-[#B4653E]">Uttarakhand</span>
+                <span class="text-[10px] text-[#9A4E2A]">Uttarakhand</span>
               </button>
             }
           </div>

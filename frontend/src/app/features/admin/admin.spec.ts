@@ -180,4 +180,124 @@ describe('Super Admin Console Feature', () => {
       window.confirm = originalConfirm;
     }
   });
+
+  it('preserves existing latitude, longitude, amenities, and mountain policies when editing and saving a property (ISS-058)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AdminPropertiesPageComponent);
+    fixture.detectChanges();
+
+    const seededProperty = {
+      id: 'p-uk-1',
+      ownerId: 'o-uk-1',
+      name: 'Nanda Skyglass Chalet',
+      slug: 'nanda-skyglass-mukteshwar',
+      city: 'Mukteshwar',
+      state: 'Uttarakhand',
+      address: 'Sitla Ridge',
+      latitude: 29.4722,
+      longitude: 79.6479,
+      gstRegistered: false,
+      gstin: null,
+      commissionPct: 22,
+      securityDepositDefault: 14000,
+      amenities: ['Nanda Devi Snow-Peak View', 'Chef on Call', 'High-Speed Fiber Wi-Fi'],
+      policies: {
+        altitudeFt: 7200,
+        nearestHubDrive: '2h 15m from Kathgodam',
+        regionGroup: 'Kumaon',
+      },
+      published: true,
+      createdAt: new Date().toISOString(),
+    };
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties?size=100`).flush({
+      content: [seededProperty],
+      totalElements: 1,
+      totalPages: 1,
+      size: 100,
+      number: 0,
+    });
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/coupons`).flush([]);
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties/p-uk-1/units`).flush([]);
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties/p-uk-1/meal-plans`).flush([]);
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties/p-uk-1/media`).flush([]);
+
+    fixture.componentInstance.editProperty(seededProperty);
+    fixture.componentInstance.propForm.commissionPct = 24;
+    fixture.componentInstance.saveProperty();
+
+    const putReq = httpMock.expectOne(
+      (r) => r.url === `${API_BASE_URL}/api/v1/admin/properties/p-uk-1` && r.method === 'PUT',
+    );
+    expect(putReq.request.body.latitude).toBe(29.4722);
+    expect(putReq.request.body.longitude).toBe(79.6479);
+    expect(putReq.request.body.amenities).toEqual(seededProperty.amenities);
+    expect(putReq.request.body.policies).toEqual(seededProperty.policies);
+    putReq.flush({ ...seededProperty, commissionPct: 24 });
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties?size=100`).flush({
+      content: [{ ...seededProperty, commissionPct: 24 }],
+      totalElements: 1,
+      totalPages: 1,
+      size: 100,
+      number: 0,
+    });
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/coupons`).flush([]);
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties/p-uk-1/units`).flush([]);
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties/p-uk-1/meal-plans`).flush([]);
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties/p-uk-1/media`).flush([]);
+    httpMock.verify();
+  });
+
+  it('keeps active Promotional Coupons tab mounted instead of resetting to Properties tab when saving a coupon (ISS-062)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(AdminPropertiesPageComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties?size=100`).flush({
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      size: 100,
+      number: 0,
+    });
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/coupons`).flush([]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    // Switch to Promotional Coupons tab (index 2)
+    fixture.componentInstance.activeTabIndex.set(2);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    fixture.componentInstance.couponForm.code = 'STAY20';
+    fixture.componentInstance.saveCoupon();
+
+    // Refresh must keep loadingProperties=false so <mat-tab-group> stays mounted on tab index 2
+    const postReq = httpMock.expectOne(
+      (r) => r.url === `${API_BASE_URL}/api/v1/admin/coupons` && r.method === 'POST',
+    );
+    postReq.flush({
+      id: 'cpn-20',
+      code: 'STAY20',
+      discountType: 'PERCENTAGE',
+      discountValue: 10,
+      maxDiscount: null,
+      minBookingValue: 0,
+      validFrom: '2026-01-01T00:00:00Z',
+      validUntil: '2027-01-01T23:59:59Z',
+      usageLimit: null,
+      usedCount: 0,
+      active: true,
+    });
+
+    expect(fixture.componentInstance.loadingProperties()).toBe(false);
+    expect(fixture.componentInstance.activeTabIndex()).toBe(2);
+
+    httpMock.match(`${API_BASE_URL}/api/v1/admin/properties?size=100`).forEach((req) =>
+      req.flush({ content: [], totalElements: 0, totalPages: 0, size: 100, number: 0 }),
+    );
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/coupons`).flush([]);
+    httpMock.verify();
+  });
 });

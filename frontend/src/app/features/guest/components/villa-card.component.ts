@@ -16,7 +16,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
   imports: [RouterLink, NgOptimizedImage, InrCurrencyPipe],
   template: `
     <article
-      class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#E7E0D6] bg-white shadow-luxury transition duration-300 hover:-translate-y-0.5 hover:border-[#B4653E]/50"
+      class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#E7E0D6] bg-white shadow-luxury transition duration-300 hover:-translate-y-0.5 hover:border-[#9A4E2A]/50"
       data-testid="villa-card"
     >
       <div
@@ -42,7 +42,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
           } @else {
             <div class="flex h-full w-full flex-col items-center justify-center bg-[#1F3A32]/10 px-4 text-center text-xs uppercase tracking-[0.14em] text-[#57534E]">
               <span>{{ property().city }}</span>
-              <span class="mt-1 text-[10px] text-[#B4653E]">{{ property().state }}</span>
+              <span class="mt-1 text-[10px] text-[#9A4E2A]">{{ property().state }}</span>
             </div>
           }
           <div class="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#1C1917]/40 via-transparent to-transparent"></div>
@@ -84,8 +84,8 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
           >
             <svg
               class="h-4 w-4 transition"
-              [class.fill-[#B4653E]]="isSaved()"
-              [class.text-[#B4653E]]="isSaved()"
+              [class.fill-[#9A4E2A]]="isSaved()"
+              [class.text-[#9A4E2A]]="isSaved()"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"

@@ -22,7 +22,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
       <a routerLink="/ops/today" class="inline-block text-xs font-semibold text-[#1F3A32] hover:underline">← Back to Today</a>
 
       @if (statusMsg()) {
-        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-xs font-medium text-[#15803D]">{{ statusMsg() }}</div>
+        <div class="rounded-2xl border border-[#166534]/25 bg-emerald-50/80 p-3.5 text-xs font-medium text-[#166534]">{{ statusMsg() }}</div>
       }
       @if (errorMsg()) {
         <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-xs font-medium text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
@@ -70,7 +70,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
       }
 
       <mat-card class="luxury-card p-5">
-        <p class="eyebrow-luxury text-[#B4653E]">Turnaround Readiness</p>
+        <p class="eyebrow-luxury text-[#9A4E2A]">Turnaround Readiness</p>
         <h1 class="tabular-nums mt-1 font-display text-2xl font-semibold text-[#1C1917]">Checkout Inspection: {{ bookingCode() }}</h1>
         <form (ngSubmit)="submitCheckout()" class="mt-4 space-y-3 text-sm">
           <div class="flex flex-col gap-2">

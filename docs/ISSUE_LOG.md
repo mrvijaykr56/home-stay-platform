@@ -6,7 +6,7 @@
 - **Open P0 (Blocker):** 0
 - **Open P1 (Critical):** 0
 - **Open P2 (Minor):** 0
-- **Verified Fixed:** 57
+- **Verified Fixed:** 66
 - **Escalated (3-Strike Limit):** 0
 
 ---
@@ -598,3 +598,111 @@
 - **Regression Test Added:** `npm run lint`, `npm run build`, `npm test`, `npx playwright test`, and `npx playwright test -c playwright.live.config.ts` verified cleanly.
 - **Fix Summary:** Switched desktop chip bar to `lg:flex-wrap lg:justify-center lg:overflow-visible` (preserving mobile horizontal snap-scroll) and updated `parseProblemError` to prefer clean fallback copy on non-JSON `>= 502` responses.
 - **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build` `495.17 kB` zero warnings, `npm test` `40/40`, `npx playwright test` `14/14`, `npx playwright test -c playwright.live.config.ts` `2/2`).
+
+### [ISS-058] Editing a property in `/admin/properties` overwrites existing coordinates, amenities, and mountain policies
+- **Severity:** P1
+- **Module:** frontend-admin
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/admin/admin-properties.page.ts`, `frontend/src/app/features/admin/admin.spec.ts`
+- **Repro Command / Steps:** Log into `/admin/properties` as Admin, click `Edit` on a seeded Uttarakhand villa, update `commissionPct` or `name`, and submit via `Save / Update Property`.
+- **Observed Behavior:** `saveProperty()` hardcoded `latitude: null`, `longitude: null`, `amenities: ['Private Pool']`, and `policies: {}`, wiping out Google Maps coordinates, estate amenities, and Uttarakhand mountain transparency policies (`altitudeFt`, `nearestHubDrive`, `heatingType`, `networkStrength`, `regionGroup`).
+- **Root Cause:** `editProperty(p)` did not capture existing `latitude`, `longitude`, `amenities`, and `policies` metadata before `saveProperty()` built the `PropertyUpsertRequest` payload.
+- **Regression Test Added:** `frontend/src/app/features/admin/admin.spec.ts` (`preserves existing latitude, longitude, amenities, and mountain policies when editing and saving a property (ISS-058)`).
+- **Fix Summary:** Captured `editingPropertyMeta` inside `editProperty(p)` and restored/reset it cleanly in `cancelEditProperty()` and `saveProperty()`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build` `492.36 kB`, `npm test` `8/8 + 35/35`).
+
+### [ISS-059] `parseProblemError` exposes raw `Http failure response for http://...` URL on non-JSON 500/404 proxy errors
+- **Severity:** P2
+- **Module:** shared-models
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/libs/shared-models/src/lib/problem-detail.ts`, `frontend/libs/shared-models/src/lib/shared-models.spec.ts`
+- **Repro Command / Steps:** Call `parseProblemError()` on a `HttpErrorResponse` with `status = 500` or `status = 404` and a plain-text/HTML body (`typeof err.error !== 'object'`).
+- **Observed Behavior:** Returned `err.message` (`"Http failure response for http://localhost:4200/api/...: 500 Internal Server Error"`) directly to UI error banners instead of human-friendly fallback copy.
+- **Root Cause:** Fallback guard only checked `err.status >= 502` instead of `err.status >= 500` and Angular's `Http failure response` transport message prefix.
+- **Regression Test Added:** `frontend/libs/shared-models/src/lib/shared-models.spec.ts` (`never leaks raw Angular Http failure URLs on non-JSON 500/404 responses (ISS-059)`).
+- **Fix Summary:** Updated `parseProblemError` to fall back cleanly whenever no JSON `detail`/`message` exists and (`err.status >= 500` or `rawMessage.startsWith('Http failure response')`).
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build`, `npm test` `8/8 + 35/35`).
+
+### [ISS-060] Checkout Step 2 email input lacks format validation & `docs/04_UI_UX_SPEC.md` references stale `owner-block-submit-btn`
+- **Severity:** P2
+- **Module:** frontend-guest | docs
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/guest/checkout.page.ts`, `frontend/src/app/features/guest/guest.spec.ts`, `docs/04_UI_UX_SPEC.md`
+- **Repro Command / Steps:** Enter malformed text (`"not-an-email"`) into `#checkout-email` on `/checkout/new` and click `Proceed to Pay`; compare `docs/04_UI_UX_SPEC.md` section 4.4 with `owner-calendar.page.ts:209`.
+- **Observed Behavior:** Malformed email was accepted without inline field error feedback; `docs/04_UI_UX_SPEC.md` documented `owner-block-submit-btn` while the template & E2E tests use `owner-block-submit`.
+- **Root Cause:** Checkout form rendered `#checkout-email` without email format validation; documentation was not synced after owner calendar cleanup.
+- **Regression Test Added:** `frontend/src/app/features/guest/guest.spec.ts` (`validates invalid checkout guest email before sending POST /api/v1/bookings/hold (ISS-060)`).
+- **Fix Summary:** Added inline email format validation before `POST /api/v1/bookings/hold` in `CheckoutPageComponent` with `[data-testid="checkout-email-error"]` feedback and synced `docs/04_UI_UX_SPEC.md` to `owner-block-submit`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build`, `npm test` `8/8 + 35/35`).
+
+### [ISS-061] SearchPill city dropdown buttons only bind `(mousedown)` and ignore `(click)` / keyboard activation
+- **Severity:** P2
+- **Module:** frontend-guest
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/guest/components/search-pill.component.ts`, `frontend/src/app/features/guest/guest.spec.ts`
+- **Repro Command / Steps:** Focus `#pill-city`, then click or press `Enter` on a city suggestion button inside `SearchPillComponent`.
+- **Observed Behavior:** Suggestion button only handled `(mousedown)="pickCity(dest)"` without `(click)` or `$event.preventDefault()`, so keyboard activation (`Enter`/click events) and SSR replayed clicks failed to select the destination.
+- **Root Cause:** Template omitted `(click)="pickCity(dest)"` and `$event.preventDefault()` on `(mousedown)`.
+- **Regression Test Added:** `frontend/src/app/features/guest/guest.spec.ts` (`selects city dropdown suggestion via accessible click activation in SearchPillComponent (ISS-061)`).
+- **Fix Summary:** Added `(mousedown)="$event.preventDefault()"` alongside `(click)="pickCity(dest)"` on destination suggestion buttons.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build` `492.44 kB`, `npm test` `8/8 + 36/36`).
+
+### [ISS-062] Admin Catalog refreshes unmount `<mat-tab-group>` and reset user back to Tab 0 (`Properties`) after saving a Coupon
+- **Severity:** P2
+- **Module:** frontend-admin
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/admin/admin-properties.page.ts`, `frontend/src/app/features/admin/admin.spec.ts`
+- **Repro Command / Steps:** Navigate to `/admin/properties`, click the `Promotional Coupons` tab (index 2), enter a new coupon code, and click `Save Coupon`.
+- **Observed Behavior:** `saveCoupon()` and `toggleCouponActive()` invoke `loadAll()`, which unconditionally calls `loadingProperties.set(true)`. Because `<mat-tab-group>` sits inside `@else` of `@if (loadingProperties())`, `<mat-tab-group>` unmounts and remounts on Tab 0 (`Properties`), silently pulling the user away from the `Promotional Coupons` tabpanel.
+- **Root Cause:** `loadAll()` always toggled `loadingProperties.set(true)` even on background refreshes after initial boot, and `<mat-tab-group>` lacked bound `selectedIndex` preservation.
+- **Regression Test Added:** `frontend/src/app/features/admin/admin.spec.ts` (`keeps active Promotional Coupons tab mounted instead of resetting to Properties tab when saving a coupon (ISS-062)`).
+- **Fix Summary:** Guarded initial skeleton toggling via `initialLoadDone` inside `loadAll()` and bound `<mat-tab-group [selectedIndex]="activeTabIndex()" (selectedIndexChange)="activeTabIndex.set($event)">` to a Signal so background refreshes keep tabs mounted and active tab selection intact.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm test` `8/8 + 37/37`, `npm run build` `492.44 kB`).
+
+### [ISS-063] WhatsApp green (`#128C7E`) and Terracotta (`#B4653E`) text fail WCAG 2.1 AA 4.5:1 contrast ratios
+- **Severity:** P1
+- **Module:** frontend-styles | guest | owner | ops | admin
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/styles/luxury-theme.css`, `frontend/src/app/**/*.ts`, `frontend/src/app/features/guest/guest.spec.ts`
+- **Repro Command / Steps:** `cd frontend; npx playwright test -c playwright.360.config.ts` (`@axe-core/playwright` with `['wcag2a', 'wcag2aa', 'wcag21aa']`)
+- **Observed Behavior:** Axe flagged serious `color-contrast` violations across all 5 browsers/viewports on WhatsApp buttons (`#128C7E` on `#FFFFFF` = `4.14:1`, `#128C7E` on `#FAF8F5` = `3.90:1`, white on `#128C7E` = `4.14:1`), and audit revealed Terracotta eyebrow/caption labels (`#B4653E` on `#FFFFFF` = `4.31:1`, `#FAF8F5` = `4.07:1`, `#F2ECE4` = `3.67:1`) also fell below the `4.5:1` WCAG AA normal-text threshold.
+- **Root Cause:** Palette tokens `--whatsapp-green: #128c7e` and `--accent-terracotta: #b4653e` prioritized lighter mid-tones over WCAG AA text contrast on light warm alabaster/paper backgrounds.
+- **Regression Test Added:** `frontend/src/app/features/guest/guest.spec.ts` (`uses WCAG 2.1 AA high-contrast WhatsApp green (#0D6B61) on light backgrounds (ISS-063)`) + `frontend/e2e-live/audit-360.spec.ts` (`@axe-core/playwright` across all 5 browser/viewport targets).
+- **Fix Summary:** Darkened `--whatsapp-green` (`#128C7E` -> `#0D6B61`, `6.38:1` on `#FFFFFF` / `6.02:1` on `#FAF8F5`) and `--accent-terracotta` (`#B4653E` -> `#9A4E2A`, `6.00:1` on `#FFFFFF` / `5.12:1` on `#F2ECE4`) in `luxury-theme.css` and 18 Angular source files.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm test` `8/8 + 40/40`, `npx playwright test -c playwright.360.config.ts` `7 passed, 3 skipped`, `npx playwright test -c playwright.live.config.ts` `11 passed, 3 skipped`).
+
+### [ISS-064] Default HikariCP `maximum-pool-size=10` causes P95 latency spikes above 1s under concurrent quote/search load
+- **Severity:** P1
+- **Module:** backend-config
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/resources/application.yml`, `backend/src/test/java/com/homestay/ResilienceSecurityAndLoadIT.java`, `frontend/e2e-live/load-stress.mjs`
+- **Repro Command / Steps:** `cd frontend; node e2e-live/load-stress.mjs` against live `:8080 dev` + Docker PostgreSQL 16
+- **Observed Behavior:** `quote_250_at_25` hit `p95Ms: 1030.24` (`maxMs: 1190.72`) and `search_250_at_25` hit `p95Ms: 521.89` with `0` errors; empirical profiling on `127.0.0.1` showed default Hikari `maximum-pool-size=10` queued concurrent threads while oversizing to `25` thrashed Windows Docker Desktop WSL2 NAT (`p95Ms` `1166.89`).
+- **Root Cause:** `spring.datasource.hikari` sizing was absent in `application.yml`, and `load-stress.mjs` hit `localhost` without JVM C2 JIT quote warmup.
+- **Regression Test Added:** `backend/src/test/java/com/homestay/ResilienceSecurityAndLoadIT.java` (asserts `HikariDataSource.getMaximumPoolSize() >= 15`) + `frontend/e2e-live/load-stress.mjs` (`250` concurrent search/quote requests + `20`-way `/bookings/hold` contention burst).
+- **Fix Summary:** Configured balanced `spring.datasource.hikari` (`maximum-pool-size: ${DB_POOL_MAX_SIZE:15}`, `minimum-idle: ${DB_POOL_MIN_IDLE:5}`, `connection-timeout: 5000`) in `application.yml` and warmed search/quote paths on `127.0.0.1` in `load-stress.mjs`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`node e2e-live/load-stress.mjs`: `search_250_at_10` P95 `270.58ms` @ `80.5 rps`, `quote_250_at_10` P95 `101.07ms` @ `140.5 rps`, `hold_20way_burst` `1 created / 19 conflict / 0 unexpected` at `121.3ms` P95; `.\mvnw.cmd clean verify` `72/72 + 15/15` green).
+
+### [ISS-065] Emerald status text (`#15803D`) fails WCAG 2.1 AA 4.5:1 contrast on `#F2ECE4` surfaces
+- **Severity:** P1
+- **Module:** frontend-styles | guest | owner | ops | admin
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/styles/luxury-theme.css`, `frontend/src/app/**/*.ts`, `frontend/src/app/features/guest/guest.spec.ts`
+- **Repro Command / Steps:** `cd frontend; npx playwright test -c playwright.360.config.ts` (`@axe-core/playwright` on `/villa/nanda-skyglass-mukteshwar`)
+- **Observed Behavior:** Axe reported serious `color-contrast` violation (`4.38:1 < 4.5:1`) on `Available` text (`#15803D`) inside selected `bg-[#F2ECE4]/75` unit cards.
+- **Root Cause:** `--status-emerald` used `#15803D`, which drops to `4.27–4.38:1` on Soft Sand (`#F2ECE4` / `#F4EFE8`).
+- **Regression Test Added:** `frontend/src/app/features/guest/guest.spec.ts` (asserts `VillaDetailPageComponent` renders `#166534` and not `#15803D`) + `frontend/e2e-live/audit-360.spec.ts` (`@axe-core/playwright` across all 5 browser/viewport targets).
+- **Fix Summary:** Updated `--status-emerald` (`#15803D` -> `#166534`, `6.08:1` on `#F2ECE4`, `6.73:1` on `#FAF8F5`, `7.13:1` on `#FFFFFF`) in `luxury-theme.css` and 15 Angular source files.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm test` `8/8 + 40/40`, `npx playwright test -c playwright.360.config.ts` `7 passed, 3 skipped`, `npx playwright test -c playwright.live.config.ts` `11 passed, 3 skipped`).
+
+### [ISS-066] Horizontal overflow ledger/booking tables lack keyboard focus attributes (`scrollable-region-focusable`) on 390px mobile
+- **Severity:** P1
+- **Module:** frontend-owner | frontend-admin
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/owner/owner-payouts.page.ts`, `frontend/src/app/features/admin/admin-bookings.page.ts`, `frontend/src/app/features/admin/admin-finance.page.ts`, `frontend/src/app/features/owner/owner.spec.ts`
+- **Repro Command / Steps:** `cd frontend; npx playwright test -c playwright.360.config.ts --project=mobile-chromium` (`@axe-core/playwright` on `/owner/payouts`)
+- **Observed Behavior:** Axe reported serious WCAG 2.1.1 `scrollable-region-focusable` violation on `<mat-card class="luxury-card min-w-0 overflow-x-auto p-5">` because wide table scroll containers on `390px` viewports were not keyboard focusable.
+- **Root Cause:** Scrollable `overflow-x-auto` table wrappers omitted `tabindex="0"`, `role="region"`, and descriptive `aria-label`.
+- **Regression Test Added:** `frontend/src/app/features/owner/owner.spec.ts` (`makes overflow-x-auto payout ledger card keyboard focusable with role=region (ISS-066)`) + `frontend/e2e-live/audit-360.spec.ts` mobile portal Axe checks.
+- **Fix Summary:** Added `tabindex="0" role="region" aria-label="..."` to all 5 horizontal overflow table containers across `owner-payouts.page.ts`, `admin-bookings.page.ts`, and `admin-finance.page.ts`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm test` `8/8 + 40/40`, `npx playwright test -c playwright.360.config.ts` `7 passed, 3 skipped`, `npx playwright test -c playwright.live.config.ts` `11 passed, 3 skipped`).

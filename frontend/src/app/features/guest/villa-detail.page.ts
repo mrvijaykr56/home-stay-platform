@@ -82,7 +82,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
                 ← All Villas in {{ d.property.city }}
               </a>
               <span>/</span>
-              <span class="uppercase tracking-[0.14em] text-[#B4653E]">
+              <span class="uppercase tracking-[0.14em] text-[#9A4E2A]">
                 {{ d.property.city }}, {{ d.property.state }}
               </span>
             </div>
@@ -100,9 +100,9 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
                 type="button"
                 (click)="toggleWishlist()"
                 data-testid="pdp-wishlist-btn"
-                class="inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#B4653E]"
+                class="inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#9A4E2A]"
               >
-                <span [class.text-[#B4653E]]="isSaved()">{{ isSaved() ? '♥ Saved' : '♡ Save' }}</span>
+                <span [class.text-[#9A4E2A]]="isSaved()">{{ isSaved() ? '♥ Saved' : '♡ Save' }}</span>
               </button>
             </div>
           </div>
@@ -121,7 +121,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
               </span>
               @if (mountain().altitudeFormatted; as alt) {
                 <span
-                  class="tabular-nums rounded-full border border-[#B4653E]/35 bg-[#F2ECE4] px-3 py-1 font-semibold text-[#1C1917]"
+                  class="tabular-nums rounded-full border border-[#9A4E2A]/35 bg-[#F2ECE4] px-3 py-1 font-semibold text-[#1C1917]"
                   data-testid="pdp-altitude-badge"
                 >
                   {{ alt }}@if (mountain().regionGroup; as reg) { · {{ reg }} }
@@ -235,7 +235,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
                             } @else if (!isUnitAvailable(unit.id)) {
                               · <span class="font-semibold text-[#B91C1C]">Unavailable for selected dates</span>
                             } @else {
-                              · <span class="font-semibold text-[#15803D]">Available</span>
+                              · <span class="font-semibold text-[#166534]">Available</span>
                             }
                           </p>
                         </div>
@@ -251,7 +251,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
 
               @if (d.mealPlans.length > 0) {
                 <section class="rounded-2xl border border-[#E7E0D6] bg-white p-5">
-                  <p class="eyebrow-luxury text-[#B4653E]">Home-Style Dining</p>
+                  <p class="eyebrow-luxury text-[#9A4E2A]">Home-Style Dining</p>
                   <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Culinary &amp; Meal Packages</h2>
                   <p class="mt-1 text-xs text-[#57534E]">
                     Prepared fresh in-villa — Pahadi home-style &amp; multi-cuisine Veg, Non-Veg &amp; Jain packages. Select a meal plan in the booking widget or pick a package below.
@@ -296,7 +296,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
               <section class="rounded-2xl border border-[#E7E0D6] bg-white p-5">
                 <div class="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <p class="eyebrow-luxury text-[#B4653E]">Location &amp; Travel Time</p>
+                    <p class="eyebrow-luxury text-[#9A4E2A]">Location &amp; Travel Time</p>
                     <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Arrival &amp; Mountain Access</h2>
                     <p class="mt-1 text-xs text-[#57534E]">{{ d.property.address }}</p>
                   </div>
@@ -345,8 +345,8 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
                 </div>
 
                 <div class="mt-4 grid gap-2 text-xs sm:grid-cols-3">
-                  <div class="rounded-xl border border-[#15803D]/25 bg-emerald-50/70 p-3">
-                    <p class="font-semibold text-[#15803D]">&gt; 14 Days Prior</p>
+                  <div class="rounded-xl border border-[#166534]/25 bg-emerald-50/70 p-3">
+                    <p class="font-semibold text-[#166534]">&gt; 14 Days Prior</p>
                     <p class="mt-0.5 text-[#1C1917]">100% Refundable</p>
                   </div>
                   <div class="rounded-xl border border-[#B45309]/25 bg-[#FEF3C7]/70 p-3">
@@ -590,7 +590,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
                 target="_blank"
                 rel="noopener"
                 data-testid="whatsapp-concierge-btn"
-                class="mt-2.5 block w-full rounded-full border border-[#128C7E] py-2.5 text-center text-xs font-semibold text-[#128C7E] transition hover:bg-[#128C7E]/10"
+                class="mt-2.5 block w-full rounded-full border border-[#0D6B61] py-2.5 text-center text-xs font-semibold text-[#0D6B61] transition hover:bg-[#0D6B61]/10"
               >
                 Chat with Villa Concierge
               </a>
@@ -625,7 +625,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
               target="_blank"
               rel="noopener"
               aria-label="WhatsApp Concierge"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#128C7E] bg-white text-xs font-bold text-[#128C7E]"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#0D6B61] bg-white text-xs font-bold text-[#0D6B61]"
             >
               WA
             </a>

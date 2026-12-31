@@ -33,4 +33,4 @@
 - **Offline Caretaker Banner:** In `/ops`, show a subtle amber status bar when offline and queue checkout/KYC photo uploads for automatic background sync.
 
 ## 4.4 Deterministic Test Hooks (`data-testid`)
-All primary interactive controls must include stable `data-testid` attributes (e.g., `search-city-input`, `search-submit-btn`, `unit-option-entire-villa`, `unit-option-room-{id}`, `meal-plan-toggle`, `coupon-apply-btn`, `proceed-to-pay-btn`, `whatsapp-concierge-btn`, `owner-block-submit-btn`) for Playwright E2E automation.
+All primary interactive controls must include stable `data-testid` attributes (e.g., `search-city-input`, `search-submit-btn`, `unit-option-entire-villa`, `unit-option-room-{id}`, `meal-plan-toggle`, `coupon-apply-btn`, `proceed-to-pay-btn`, `whatsapp-concierge-btn`, `owner-block-submit`) for Playwright E2E automation.

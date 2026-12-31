@@ -252,4 +252,26 @@ describe('AuthStateService, formatters & ProblemDetail', () => {
     expect(fallback.heatingType).toBe('Firewood supplied');
     expect(fallback.powerBackup).toBe('Power Backup');
   });
+
+  it('never leaks raw Angular Http failure URLs on non-JSON 500/404 responses (ISS-059)', () => {
+    const err500 = new HttpErrorResponse({
+      status: 500,
+      statusText: 'Internal Server Error',
+      url: 'http://localhost:4200/api/v1/properties',
+      error: '<html>500 Internal Server Error</html>',
+    });
+    const parsed500 = parseProblemError(err500, 'Unable to load villas right now.');
+    expect(parsed500.message).toBe('Unable to load villas right now.');
+    expect(parsed500.message).not.toContain('http://localhost');
+
+    const err404Html = new HttpErrorResponse({
+      status: 404,
+      statusText: 'Not Found',
+      url: 'http://localhost:4200/api/v1/properties/missing',
+      error: 'Not Found',
+    });
+    const parsed404 = parseProblemError(err404Html, 'Requested estate could not be found.');
+    expect(parsed404.message).toBe('Requested estate could not be found.');
+    expect(parsed404.message).not.toContain('Http failure response');
+  });
 });
