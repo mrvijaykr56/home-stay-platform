@@ -28,34 +28,16 @@
   "files": [],
   "references": [
     {
+      "path": "./tsconfig.app.json"
+    },
+    {
+      "path": "./tsconfig.spec.json"
+    },
+    {
       "path": "./libs/shared-models/tsconfig.lib.json"
     },
     {
       "path": "./libs/shared-models/tsconfig.spec.json"
-    },
-    {
-      "path": "./projects/www/tsconfig.app.json"
-    },
-    {
-      "path": "./projects/www/tsconfig.spec.json"
-    },
-    {
-      "path": "./projects/admin/tsconfig.app.json"
-    },
-    {
-      "path": "./projects/admin/tsconfig.spec.json"
-    },
-    {
-      "path": "./projects/owner/tsconfig.app.json"
-    },
-    {
-      "path": "./projects/owner/tsconfig.spec.json"
-    },
-    {
-      "path": "./projects/ops/tsconfig.app.json"
-    },
-    {
-      "path": "./projects/ops/tsconfig.spec.json"
     }
   ]
 }

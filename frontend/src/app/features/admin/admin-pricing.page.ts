@@ -1,0 +1,393 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButtonModule } from '@angular/material/button';
+import { MatCardModule } from '@angular/material/card';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatInputModule } from '@angular/material/input';
+import {
+  InrCurrencyPipe,
+  PricingOverrideDto,
+  PropertyDto,
+  TaxRuleDto,
+  ToastService,
+  UnitDto,
+  addDaysLocal,
+  parseProblemError,
+  todayLocalIso,
+} from '@homestay/shared-models';
+import { Observable } from 'rxjs';
+import { AdminApiService } from './admin-api.service';
+
+@Component({
+  selector: 'app-admin-pricing',
+  imports: [FormsModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, InrCurrencyPipe],
+  template: `
+    <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Pricing Overrides &amp; Dynamic GST Rules</h1>
+        <p class="text-sm text-slate-600">
+          Configure seasonal/festival rate overrides and database-driven Indian GST slabs.
+        </p>
+      </div>
+
+      @if (statusMessage()) {
+        <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+          {{ statusMessage() }}
+        </div>
+      }
+      @if (errorMessage()) {
+        <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700" role="alert">
+          {{ errorMessage() }}
+        </div>
+      }
+
+      @if (loading()) {
+        <div class="grid gap-6 lg:grid-cols-2">
+          <div class="h-72 animate-pulse rounded-xl bg-slate-200"></div>
+          <div class="h-72 animate-pulse rounded-xl bg-slate-200"></div>
+        </div>
+      } @else {
+        <div class="grid gap-6 lg:grid-cols-2">
+          <mat-card class="min-w-0 p-5">
+            <h2 class="text-lg font-medium text-slate-900">Seasonal Pricing Overrides</h2>
+            <div class="mt-4 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label for="pricing-prop-select" class="block text-[11px] font-semibold uppercase text-slate-500">
+                  Property
+                </label>
+                <select
+                  id="pricing-prop-select"
+                  [(ngModel)]="selectedPropertyId"
+                  (ngModelChange)="loadUnits($event)"
+                  data-testid="pricing-property-select"
+                  class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                >
+                  @for (p of properties(); track p.id) {
+                    <option [value]="p.id">{{ p.name }}</option>
+                  }
+                </select>
+              </div>
+              <div>
+                <label for="override-unit-select" class="block text-[11px] font-semibold uppercase text-slate-500">
+                  Target Unit
+                </label>
+                <select
+                  id="override-unit-select"
+                  [(ngModel)]="selectedOverrideUnitId"
+                  (ngModelChange)="loadOverrides()"
+                  name="overrideUnitId"
+                  data-testid="override-unit-select"
+                  class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                >
+                  @for (u of units(); track u.id) {
+                    <option [value]="u.id">{{ u.name }} ({{ u.unitType }})</option>
+                  }
+                </select>
+              </div>
+            </div>
+
+            <form (ngSubmit)="createOverride()" class="mt-4 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+              <div>
+                <label for="ov-start" class="block font-semibold uppercase text-slate-500">Start Date</label>
+                <input
+                  id="ov-start"
+                  type="date"
+                  [(ngModel)]="overrideForm.startDate"
+                  name="ovStart"
+                  required
+                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label for="ov-end" class="block font-semibold uppercase text-slate-500">End Date (Excl.)</label>
+                <input
+                  id="ov-end"
+                  type="date"
+                  [(ngModel)]="overrideForm.endDate"
+                  name="ovEnd"
+                  required
+                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label for="ov-price" class="block font-semibold uppercase text-slate-500">Nightly Price (₹)</label>
+                <input
+                  id="ov-price"
+                  type="number"
+                  [(ngModel)]="overrideForm.nightlyPrice"
+                  name="ovPrice"
+                  required
+                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label for="ov-min" class="block font-semibold uppercase text-slate-500">Min Nights</label>
+                <input
+                  id="ov-min"
+                  type="number"
+                  min="1"
+                  [(ngModel)]="overrideForm.minNights"
+                  name="ovMin"
+                  required
+                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="ov-label" class="block font-semibold uppercase text-slate-500">Season Label</label>
+                <input
+                  id="ov-label"
+                  type="text"
+                  [(ngModel)]="overrideForm.label"
+                  name="ovLabel"
+                  placeholder="Diwali / New Year Peak"
+                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </div>
+              <button
+                mat-flat-button
+                color="primary"
+                type="submit"
+                [disabled]="!selectedOverrideUnitId || saving()"
+                data-testid="override-submit-btn"
+                class="sm:col-span-2"
+              >
+                Add Pricing Override
+              </button>
+            </form>
+
+            <div class="mt-4 space-y-1.5 text-xs">
+              @for (ov of pricingOverrides(); track ov.id) {
+                <div class="flex items-center justify-between gap-2 rounded border border-slate-200 px-2.5 py-1.5">
+                  <span>
+                    {{ ov.startDate }} → {{ ov.endDate }} · {{ ov.nightlyPrice | inr }} (min {{ ov.minNights }}n) ·
+                    {{ ov.label || 'Override' }}
+                  </span>
+                  <button mat-stroked-button color="warn" type="button" (click)="deleteOverride(ov.id)">
+                    Delete
+                  </button>
+                </div>
+              } @empty {
+                <p class="text-slate-500">No overrides configured for this unit.</p>
+              }
+            </div>
+          </mat-card>
+
+          <mat-card class="min-w-0 p-5">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-lg font-medium">{{ editingTaxRuleId() ? 'Edit GST Slab' : 'Dynamic GST Tax Rules' }}</h2>
+              @if (editingTaxRuleId()) {
+                <button mat-stroked-button type="button" (click)="cancelEditTaxRule()">New Slab</button>
+              }
+            </div>
+            <form (ngSubmit)="saveTaxRule()" class="mt-4 grid gap-3">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <mat-form-field appearance="outline">
+                  <mat-label>Min Tariff (₹)</mat-label>
+                  <input matInput type="number" name="minTariff" [(ngModel)]="taxForm.minNightlyTariff" />
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Max Tariff (₹)</mat-label>
+                  <input matInput type="number" name="maxTariff" [(ngModel)]="taxForm.maxNightlyTariff" />
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>GST %</mat-label>
+                  <input matInput type="number" name="gstPct" [(ngModel)]="taxForm.gstPct" />
+                </mat-form-field>
+              </div>
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <mat-form-field appearance="outline">
+                  <mat-label>Effective From</mat-label>
+                  <input matInput type="date" name="taxEffFrom" [(ngModel)]="taxForm.effectiveFrom" />
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Effective To (Optional)</mat-label>
+                  <input matInput type="date" name="taxEffTo" [(ngModel)]="taxForm.effectiveTo" />
+                </mat-form-field>
+              </div>
+              <mat-form-field appearance="outline">
+                <mat-label>Description</mat-label>
+                <input matInput name="taxDesc" [(ngModel)]="taxForm.description" />
+              </mat-form-field>
+              <button mat-flat-button color="primary" type="submit" [disabled]="saving()">
+                {{ editingTaxRuleId() ? 'Update Tax Slab' : 'Save Tax Slab' }}
+              </button>
+            </form>
+
+            <div class="mt-4 space-y-2 text-xs">
+              @for (t of taxRules(); track t.id) {
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-2">
+                  <span>
+                    {{ t.minNightlyTariff | inr }}–{{ t.maxNightlyTariff !== null ? (t.maxNightlyTariff | inr) : '∞' }}
+                    → {{ t.gstPct }}% GST ({{ t.description }})
+                  </span>
+                  <div class="flex gap-1.5">
+                    <button mat-stroked-button type="button" (click)="editTaxRule(t)">Edit</button>
+                    <button mat-stroked-button color="warn" type="button" (click)="deleteTaxRule(t.id)">Delete</button>
+                  </div>
+                </div>
+              }
+            </div>
+          </mat-card>
+        </div>
+      }
+    </div>
+  `,
+})
+export class AdminPricingPageComponent implements OnInit {
+  private readonly api = inject(AdminApiService);
+  private readonly toast = inject(ToastService);
+
+  readonly loading = signal(true);
+  readonly properties = signal<PropertyDto[]>([]);
+  readonly units = signal<UnitDto[]>([]);
+  readonly pricingOverrides = signal<PricingOverrideDto[]>([]);
+  readonly taxRules = signal<TaxRuleDto[]>([]);
+  readonly editingTaxRuleId = signal<string | null>(null);
+  readonly saving = signal(false);
+  readonly statusMessage = signal<string | null>(null);
+  readonly errorMessage = signal<string | null>(null);
+
+  selectedPropertyId = '';
+  selectedOverrideUnitId = '';
+
+  overrideForm = {
+    startDate: todayLocalIso(),
+    endDate: addDaysLocal(todayLocalIso(), 2),
+    nightlyPrice: 25000,
+    minNights: 2,
+    label: 'Peak Season',
+  };
+
+  taxForm = {
+    minNightlyTariff: 0,
+    maxNightlyTariff: 7500 as number | null,
+    gstPct: 12,
+    effectiveFrom: '2026-04-01',
+    effectiveTo: '' as string,
+    description: 'Mid-tier accommodation GST slab',
+  };
+
+  ngOnInit(): void {
+    this.loadAll();
+  }
+
+  loadAll(): void {
+    this.loading.set(true);
+    this.api.listProperties().subscribe({
+      next: (page) => {
+        this.properties.set(page.content);
+        this.loading.set(false);
+        if (!this.selectedPropertyId && page.content.length > 0) {
+          this.selectedPropertyId = page.content[0].id;
+          this.loadUnits(this.selectedPropertyId);
+        }
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.errorMessage.set(parseProblemError(err, 'Failed loading properties').message);
+      },
+    });
+    this.api.listTaxRules().subscribe({ next: (list) => this.taxRules.set(list) });
+  }
+
+  loadUnits(propertyId: string): void {
+    if (!propertyId) return;
+    this.api.listUnits(propertyId).subscribe({
+      next: (list) => {
+        this.units.set(list);
+        if (!list.some((u) => u.id === this.selectedOverrideUnitId)) {
+          this.selectedOverrideUnitId = list[0]?.id ?? '';
+        }
+        if (this.selectedOverrideUnitId) {
+          this.loadOverrides();
+        } else {
+          this.pricingOverrides.set([]);
+        }
+      },
+    });
+  }
+
+  loadOverrides(): void {
+    if (!this.selectedOverrideUnitId) return;
+    this.api.listPricingOverrides(this.selectedOverrideUnitId).subscribe({
+      next: (list) => this.pricingOverrides.set(list),
+    });
+  }
+
+  createOverride(): void {
+    if (!this.selectedOverrideUnitId) return;
+    this.runAction(
+      this.api.createPricingOverride(this.selectedOverrideUnitId, this.overrideForm),
+      'Pricing override created.',
+      () => this.loadOverrides(),
+    );
+  }
+
+  deleteOverride(overrideId: string): void {
+    this.runAction(this.api.deletePricingOverride(overrideId), 'Pricing override removed.', () =>
+      this.loadOverrides(),
+    );
+  }
+
+  editTaxRule(t: TaxRuleDto): void {
+    this.editingTaxRuleId.set(t.id);
+    this.taxForm = {
+      minNightlyTariff: t.minNightlyTariff,
+      maxNightlyTariff: t.maxNightlyTariff,
+      gstPct: t.gstPct,
+      effectiveFrom: t.effectiveFrom,
+      effectiveTo: t.effectiveTo ?? '',
+      description: t.description,
+    };
+  }
+
+  cancelEditTaxRule(): void {
+    this.editingTaxRuleId.set(null);
+  }
+
+  saveTaxRule(): void {
+    const payload = {
+      minNightlyTariff: this.taxForm.minNightlyTariff,
+      maxNightlyTariff: this.taxForm.maxNightlyTariff,
+      gstPct: this.taxForm.gstPct,
+      effectiveFrom: this.taxForm.effectiveFrom,
+      effectiveTo: this.taxForm.effectiveTo ? this.taxForm.effectiveTo : null,
+      description: this.taxForm.description,
+    };
+    const existingId = this.editingTaxRuleId();
+    const obs = existingId
+      ? this.api.updateTaxRule(existingId, payload)
+      : this.api.createTaxRule(payload);
+    this.runAction(obs, existingId ? 'Tax rule updated.' : 'Tax rule saved.', () => {
+      this.editingTaxRuleId.set(null);
+      this.loadAll();
+    });
+  }
+
+  deleteTaxRule(taxRuleId: string): void {
+    this.runAction(this.api.deleteTaxRule(taxRuleId), 'Tax rule removed.', () => this.loadAll());
+  }
+
+  private runAction<T>(obs: Observable<T>, successMsg: string, onSuccess: (val: T) => void): void {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.statusMessage.set(null);
+    this.errorMessage.set(null);
+    obs.subscribe({
+      next: (val) => {
+        this.saving.set(false);
+        this.statusMessage.set(successMsg);
+        this.toast.success(successMsg);
+        onSuccess(val);
+      },
+      error: (err) => {
+        this.saving.set(false);
+        const parsed = parseProblemError(err, 'Operation failed');
+        const details = Object.values(parsed.fieldErrors).join('; ');
+        const fullMsg = details ? `${parsed.message}: ${details}` : parsed.message;
+        this.errorMessage.set(fullMsg);
+        this.toast.error(fullMsg);
+      },
+    });
+  }
+}

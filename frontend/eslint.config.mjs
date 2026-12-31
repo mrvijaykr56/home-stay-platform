@@ -5,7 +5,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    files: ['libs/**/*.ts', 'projects/**/*.ts'],
+    files: ['src/**/*.ts', 'libs/**/*.ts'],
     extends: [
       eslint.configs.recommended,
       ...tseslint.configs.recommended,
@@ -24,7 +24,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['libs/**/*.html', 'projects/**/*.html'],
+    files: ['e2e/**/*.ts', 'e2e-live/**/*.ts'],
+    extends: [eslint.configs.recommended, ...tseslint.configs.recommended],
+    rules: {},
+  },
+  {
+    files: ['src/**/*.html', 'libs/**/*.html'],
     extends: [...angular.configs.templateRecommended, ...angular.configs.templateAccessibility],
     rules: {},
   },

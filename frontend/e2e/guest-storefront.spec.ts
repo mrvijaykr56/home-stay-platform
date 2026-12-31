@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Sprint 3 Guest Storefront SSR, Checkout Double-Click Guard & Polling', () => {
-  test.use({ baseURL: 'http://127.0.0.1:4000' });
+test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Polling & RBAC', () => {
+  test.use({ serviceWorkers: 'block' });
 
   test('renders SSR HTML with LodgingBusiness JSON-LD, search flow, empty-state CTAs, and zero mobile overflow', async ({
     page,
@@ -45,6 +45,7 @@ test.describe('Sprint 3 Guest Storefront SSR, Checkout Double-Click Guard & Poll
 
     await expect(page).toHaveURL(/\/stays\/lonavala/);
     await expect(page.locator('h1')).toContainText('Lonavala');
+    await expect(page.getByTestId('stays-map-toggle')).toBeHidden();
 
     const waBtn = page.getByTestId('whatsapp-concierge-btn').first();
     await expect(waBtn).toBeVisible();
@@ -64,9 +65,50 @@ test.describe('Sprint 3 Guest Storefront SSR, Checkout Double-Click Guard & Poll
     expect(nonBackendErrors).toEqual([]);
   });
 
-  test('renders PDP unit selector, live quote breakdown, and navigates cleanly to checkout', async ({
+  test('renders Stays map toggle, per-guest split, PDP unit selector, live quote breakdown, and navigates cleanly to checkout', async ({
     page,
   }) => {
+    await page.route('**/api/v1/properties?*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          content: [
+            {
+              id: 'p-1',
+              name: 'Villa Sol',
+              slug: 'villa-sol',
+              city: 'Lonavala',
+              state: 'Maharashtra',
+              address: 'Tungarli Hills',
+              latitude: 18.754,
+              longitude: 73.406,
+              securityDepositDefault: 10000,
+              amenities: ['Private Pool', 'Pet-Friendly'],
+              policies: {},
+              heroImageUrl: null,
+              previewMediaUrls: [
+                'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+                'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+              ],
+              bedroomCount: 2,
+              maxGuests: 8,
+              startingNightlyPrice: 16000,
+              stayTotal: 32000,
+              nights: 2,
+              availableUnitCount: 2,
+            },
+          ],
+          page: 0,
+          size: 12,
+          totalElements: 1,
+          totalPages: 1,
+          first: true,
+          last: true,
+        }),
+      });
+    });
+
     await page.route('**/api/v1/properties/villa-sol*', async (route) => {
       await route.fulfill({
         status: 200,
@@ -79,11 +121,11 @@ test.describe('Sprint 3 Guest Storefront SSR, Checkout Double-Click Guard & Poll
             city: 'Lonavala',
             state: 'Maharashtra',
             address: 'Tungarli Hills',
-            latitude: null,
-            longitude: null,
+            latitude: 18.754,
+            longitude: 73.406,
             securityDepositDefault: 10000,
             amenities: ['Private Pool', 'Pet-Friendly'],
-            policies: {},
+            policies: { altitudeFt: 2040, nearestHubDrive: '1h 30m from Pune', roadAccess: 'Private paved gate' },
             heroImageUrl: null,
             bedroomCount: 2,
             maxGuests: 8,
@@ -157,11 +199,21 @@ test.describe('Sprint 3 Guest Storefront SSR, Checkout Double-Click Guard & Poll
       });
     });
 
+    await page.goto('/stays/lonavala?checkIn=2027-10-10&checkOut=2027-10-12&adults=2');
+    await expect(page.getByTestId('card-per-guest-split').first()).toContainText(/8,?000/);
+    await page.getByTestId('stays-map-toggle').click();
+    await expect(page.getByTestId('stays-map-panel')).toBeVisible();
+    await expect(page.getByTestId('stays-map-panel')).toContainText('18.754');
+    await page.getByTestId('stays-map-toggle').click();
+
     await page.goto('/villa/villa-sol?checkIn=2027-10-10&checkOut=2027-10-12&adults=2');
     await expect(page.locator('h1')).toContainText('Villa Sol');
     await expect(page.getByTestId('unit-option-entire-villa')).toBeDisabled();
     await expect(page.getByTestId('unit-option-room-u-room-2')).toBeEnabled();
+    await expect(page.getByTestId('pdp-transparency-grid')).toContainText('1h 30m from Pune');
+    await expect(page.getByTestId('pdp-cancellation-timeline')).toContainText('100% Refund');
     await expect(page.getByTestId('quote-breakdown')).toContainText(/21,?200/);
+    await expect(page.getByTestId('pdp-per-person-split')).toContainText(/10,?600/);
     await expect(page.getByTestId('whatsapp-concierge-btn')).toHaveAttribute('href', /Villa%20Sol.*21(?:,|%2C)?200/);
 
     await page.getByTestId('proceed-to-pay-btn').click();
@@ -183,6 +235,16 @@ test.describe('Sprint 3 Guest Storefront SSR, Checkout Double-Click Guard & Poll
         contentType: 'application/json',
         body: JSON.stringify({
           accessToken: 'guest-jwt-e2e',
+          user: { id: 'g-1', fullName: 'Guest', email: null, phone: '+919876543210', role: 'GUEST' },
+        }),
+      });
+    });
+    await page.route('**/api/v1/auth/refresh', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          accessToken: 'guest-jwt-refreshed',
           user: { id: 'g-1', fullName: 'Guest', email: null, phone: '+919876543210', role: 'GUEST' },
         }),
       });
@@ -264,6 +326,118 @@ test.describe('Sprint 3 Guest Storefront SSR, Checkout Double-Click Guard & Poll
       });
     });
 
+    await page.route('**/api/v1/bookings/HS-E2E99999', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          bookingCode: 'HS-E2E99999',
+          status: 'CONFIRMED',
+          source: 'DIRECT',
+          propertyId: 'p-1',
+          propertyName: 'Villa Sol',
+          propertySlug: 'villa-sol',
+          propertyCity: 'Lonavala',
+          propertyAddress: 'Tungarli Hills',
+          latitude: 18.754,
+          longitude: 73.406,
+          unitId: 'u-room-2',
+          unitName: 'Room 2',
+          checkIn: '2027-10-10',
+          checkOut: '2027-10-12',
+          adults: 2,
+          children: 0,
+          pets: 0,
+          baseTariff: 10000,
+          extraGuestTotal: 0,
+          mealTotal: 0,
+          discountAmount: 0,
+          cgstAmount: 600,
+          sgstAmount: 600,
+          igstAmount: 0,
+          gstAmount: 1200,
+          securityDeposit: 5000,
+          totalPayable: 16200,
+          razorpayOrderId: 'order_e2e_1',
+          expiresAt: null,
+          invoiceNumber: 'INV/2026-27/00001',
+        }),
+      });
+    });
+
+    await page.route('**/api/v1/bookings/HS-E2E99999/kyc', async (route) => {
+      if (route.request().method() === 'POST') {
+        await route.fulfill({
+          status: 201,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: 'kyc-e2e-1',
+            bookingId: 'b-1',
+            guestName: 'Aarav Mehta',
+            idType: 'AADHAAR',
+            foreignNational: false,
+            verified: false,
+            createdAt: new Date().toISOString(),
+          }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: '[]',
+      });
+    });
+
+    await page.route('**/api/v1/bookings/HS-E2E99999/invoice/pdf', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/pdf',
+        body: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF'),
+      });
+    });
+
+    await page.route('**/api/v1/properties?size=50', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          content: [
+            {
+              id: 'p-1',
+              name: 'Villa Sol',
+              slug: 'villa-sol',
+              city: 'Lonavala',
+              state: 'Maharashtra',
+              address: 'Tungarli Hills',
+              latitude: 18.754,
+              longitude: 73.406,
+              securityDepositDefault: 10000,
+              amenities: [],
+              policies: {},
+              heroImageUrl: null,
+              previewMediaUrls: [
+                'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+                'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+              ],
+              bedroomCount: 2,
+              maxGuests: 8,
+              startingNightlyPrice: 5000,
+              stayTotal: null,
+              nights: null,
+              availableUnitCount: 2,
+            },
+          ],
+          page: 0,
+          size: 50,
+          totalElements: 1,
+          totalPages: 1,
+          first: true,
+          last: true,
+        }),
+      });
+    });
+
     await page.goto('/checkout/new?unitId=u-room-2&checkIn=2027-10-10&checkOut=2027-10-12&adults=2&children=0');
     await page.getByTestId('checkout-phone-input').fill('9876543210');
     await page.getByTestId('checkout-send-otp-btn').click();
@@ -276,13 +450,109 @@ test.describe('Sprint 3 Guest Storefront SSR, Checkout Double-Click Guard & Poll
     await payBtn.dblclick();
 
     await expect(page.getByTestId('hold-countdown-timer')).toBeVisible();
+    await expect(page.getByTestId('dev-simulate-payment-btn')).toBeVisible();
     expect(holdRequests).toBe(1);
 
     await page.getByTestId('pay-now-confirm-btn').click();
     await expect(page).toHaveURL(/\/bookings\/HS-E2E99999/);
     await expect(page.getByTestId('booking-pending-banner')).toBeVisible();
     await expect(page.getByTestId('booking-confirmed-banner')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByTestId('booking-itemized-summary')).toContainText('Villa Sol');
     await expect(page.getByTestId('download-invoice-btn')).toBeVisible();
+    await expect(page.getByTestId('booking-maps-btn')).toBeVisible();
     await expect(page.getByTestId('kyc-submit-btn')).toBeVisible();
+
+    const pdfResPromise = page.waitForResponse((res) =>
+      res.url().includes('/api/v1/bookings/HS-E2E99999/invoice/pdf'),
+    );
+    await page.getByTestId('download-invoice-btn').click();
+    expect((await pdfResPromise).status()).toBe(200);
+
+    await page.getByTestId('kyc-guest-name-input').fill('Aarav Mehta');
+    await page.getByTestId('kyc-file-input').setInputFiles({
+      name: 'aadhaar.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    });
+    await page.getByTestId('kyc-submit-btn').click();
+    await expect(page.getByTestId('kyc-uploaded-list')).toContainText('Aarav Mehta');
+  });
+
+  test('blocks unauthorized access to /owner, /ops, and /admin without downloading restricted lazy chunks', async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/properties*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ content: [], page: 0, size: 12, totalElements: 0, totalPages: 0, first: true, last: true }),
+      });
+    });
+    await page.route('**/api/v1/auth/otp/send', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ttlSeconds":300}' });
+    });
+    await page.route('**/api/v1/auth/otp/verify', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          accessToken: 'guest-jwt-e2e',
+          user: { id: 'g-1', fullName: 'Guest', email: null, phone: '+919876543210', role: 'GUEST' },
+        }),
+      });
+    });
+    await page.route('**/api/v1/auth/refresh', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          accessToken: 'guest-jwt-refreshed',
+          user: { id: 'g-1', fullName: 'Guest', email: null, phone: '+919876543210', role: 'GUEST' },
+        }),
+      });
+    });
+
+    const initialChunks = new Set<string>();
+    const collectInitial = (res: { url: () => string }) => {
+      const url = res.url();
+      if (url.endsWith('.js')) {
+        initialChunks.add(url);
+      }
+    };
+    page.on('response', collectInitial);
+    await page.goto('/');
+    page.off('response', collectInitial);
+
+    const restrictedChunksLoaded: string[] = [];
+    page.on('response', (res) => {
+      const url = res.url();
+      if (url.endsWith('.js') && !initialChunks.has(url)) {
+        restrictedChunksLoaded.push(url);
+      }
+    });
+
+    // Unauthenticated navigation to protected route redirects to /login?returnUrl=... with zero lazy portal chunks loaded
+    await page.goto('/admin/properties');
+    await expect(page).toHaveURL(/\/login\?returnUrl=%2Fadmin%2Fproperties/);
+    expect(restrictedChunksLoaded).toEqual([]);
+
+    // Sign in as GUEST via /login -> lands on /
+    await page.getByTestId('login-tab-otp').click();
+    await page.getByTestId('login-phone-input').fill('+919876543210');
+    await page.getByTestId('login-otp-submit').click();
+    await page.getByTestId('login-otp-input').fill('123456');
+    await page.getByTestId('login-otp-submit').click();
+    await expect(page).toHaveURL(/\/$/);
+
+    // Authenticated GUEST attempting /owner, /ops, /admin -> redirected to /unauthorized with zero restricted chunks loaded
+    for (const forbiddenRoute of ['/owner/dashboard', '/ops/today', '/admin/finance']) {
+      await page.goto(forbiddenRoute);
+      await expect(page).toHaveURL(/\/unauthorized/);
+      await expect(page.getByTestId('unauthorized-page')).toBeVisible();
+    }
+    expect(restrictedChunksLoaded).toEqual([]);
   });
 });

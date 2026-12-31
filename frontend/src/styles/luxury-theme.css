@@ -1,0 +1,59 @@
+:root {
+  --surface-canvas: #faf8f5;
+  --surface-paper: #ffffff;
+  --surface-sand: #f2ece4;
+  --ink-primary: #1c1917;
+  --ink-muted: #57534e;
+  --border-hairline: #e7e0d6;
+  --brand-forest: #1f3a32;
+  --brand-forest-hover: #162b25;
+  --accent-terracotta: #b4653e;
+  --status-emerald: #15803d;
+  --status-amber: #b45309;
+  --status-amber-bg: #fef3c7;
+  --status-crimson: #b91c1c;
+  --whatsapp-green: #128c7e;
+  --shadow-luxury: 0 12px 32px -12px rgba(28, 25, 23, 0.1);
+  --shadow-floating-pill: 0 20px 44px -16px rgba(28, 25, 23, 0.22);
+}
+
+@theme {
+  --font-serif: 'Cormorant Garamond Variable', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+@layer utilities {
+  .font-display {
+    font-family: var(--font-serif);
+    letter-spacing: -0.02em;
+  }
+
+  .eyebrow-luxury {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .shadow-luxury {
+    box-shadow: var(--shadow-luxury);
+  }
+
+  .shadow-pill {
+    box-shadow: var(--shadow-floating-pill);
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

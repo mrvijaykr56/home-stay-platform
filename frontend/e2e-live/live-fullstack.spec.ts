@@ -43,6 +43,11 @@ function formatIstMonth(): string {
   return formatIstDate(0).slice(0, 7);
 }
 
+function clearSyntheticE2eBlocksForDate(checkIn: string, checkOut: string): void {
+  const sql = `DELETE FROM availability_blocks ab USING bookings b, users u WHERE ab.booking_id = b.id AND b.guest_id = u.id AND u.phone IN ('+919900010001', '+919900020002') AND ab.stay_dates && daterange('${checkIn}', '${checkOut}', '[)');`;
+  execFileSync('docker', ['exec', 'homestay-postgres', 'psql', '-U', 'homestay', '-d', 'homestay', '-c', sql]);
+}
+
 function resetOtpRedisKeys(normalizedPhone: string): void {
   execFileSync('docker', [
     'exec',
@@ -79,7 +84,6 @@ async function readOtpFromRedis(normalizedPhone: string): Promise<string> {
   throw new Error(`Timed out waiting for OTP in Redis for ${normalizedPhone}`);
 }
 
-// Minimal valid 1x1 RGB PNG (67 bytes) for live KYC & inspection uploads
 const TINY_PNG_BUFFER = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   'base64',
@@ -89,21 +93,21 @@ interface StrictMonitor {
   assertClean: (contextLabel: string) => void;
 }
 
-function attachStrictMonitors(page: Page): StrictMonitor {
+function attachStrictMonitors(page: Page, roleLabel: string): StrictMonitor {
   const issues: string[] = [];
   const startedAt = new WeakMap<object, number>();
 
   page.on('console', (msg) => {
     const txt = msg.text();
     if (msg.type() === 'error') {
-      issues.push(`console.error: ${txt}`);
+      issues.push(`[${roleLabel}] console.error: ${txt}`);
     } else if (/NG05\d\d|hydration mismatch/i.test(txt)) {
-      issues.push(`SSR hydration warning: ${txt}`);
+      issues.push(`[${roleLabel}] SSR hydration warning: ${txt}`);
     }
   });
 
   page.on('pageerror', (err) => {
-    issues.push(`pageerror: ${err.message}`);
+    issues.push(`[${roleLabel}] pageerror: ${err.message}`);
   });
 
   page.on('request', (req) => {
@@ -116,7 +120,7 @@ function attachStrictMonitors(page: Page): StrictMonitor {
       errText === 'net::ERR_ABORTED' &&
       (req.url().includes('/api/v1/properties') || req.url().includes('/api/v1/bookings/quote'));
     if (!isCancelledRead) {
-      issues.push(`requestfailed: ${req.method()} ${req.url()} -> ${errText}`);
+      issues.push(`[${roleLabel}] requestfailed: ${req.method()} ${req.url()} -> ${errText}`);
     }
   });
 
@@ -125,16 +129,16 @@ function attachStrictMonitors(page: Page): StrictMonitor {
     const t0 = startedAt.get(req);
     const elapsedMs = t0 ? Date.now() - t0 : 0;
     if (res.status() >= 400) {
-      issues.push(`HTTP ${res.status()}: ${req.method()} ${res.url()}`);
+      issues.push(`[${roleLabel}] HTTP ${res.status()}: ${req.method()} ${req.url()}`);
     }
     if (elapsedMs > 5000) {
-      issues.push(`Slow request (${elapsedMs}ms > 5000ms): ${req.method()} ${res.url()}`);
+      issues.push(`[${roleLabel}] Slow request (${elapsedMs}ms > 5000ms): ${req.method()} ${req.url()}`);
     }
   });
 
   return {
     assertClean(contextLabel: string): void {
-      expect(issues, `Strict browser monitor violations during [${contextLabel}]`).toEqual([]);
+      expect(issues, `Strict browser monitor violations during [${contextLabel}:${roleLabel}]`).toEqual([]);
     },
   };
 }
@@ -150,33 +154,42 @@ async function assertViewportAndImagesHealthy(page: Page, label: string): Promis
   ).toBeLessThanOrEqual(overflow.clientWidth);
 
   const brokenImages = await page.evaluate(async () => {
-    const imgs = Array.from(document.querySelectorAll('img'));
-    await Promise.all(
-      imgs.map((img) => {
-        if (img.complete) return Promise.resolve();
-        return new Promise<void>((resolve) => {
+    const prevY = window.scrollY;
+    const imgs = Array.from(document.querySelectorAll('img')).filter((img) => {
+      const style = window.getComputedStyle(img);
+      return style.display !== 'none' && style.visibility !== 'hidden';
+    });
+    for (const img of imgs) {
+      if (img.loading === 'lazy' && (!img.complete || img.naturalWidth === 0)) {
+        img.scrollIntoView({ behavior: 'instant', block: 'center' });
+      }
+      if (!img.complete || img.naturalWidth === 0) {
+        await new Promise<void>((resolve) => {
           img.addEventListener('load', () => resolve(), { once: true });
           img.addEventListener('error', () => resolve(), { once: true });
           setTimeout(resolve, 4000);
         });
-      }),
-    );
+      }
+    }
+    window.scrollTo(0, prevY);
     return imgs
-      .filter((img) => {
-        const style = window.getComputedStyle(img);
-        return style.display !== 'none' && style.visibility !== 'hidden' && (!img.complete || img.naturalWidth === 0);
-      })
+      .filter((img) => !img.complete || img.naturalWidth === 0)
       .map((img) => img.currentSrc || img.getAttribute('src') || 'unknown-img');
   });
   expect(brokenImages, `Broken images at [${label}]`).toEqual([]);
 }
 
-test.describe.serial('Live Full-Stack E2E Sweep (Desktop & Mobile)', () => {
-  test('completes live Guest, Owner, Caretaker PWA, and Admin journeys with zero errors', async ({
-    page,
+test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', () => {
+  test('completes live multi-context Guest, Owner, Caretaker PWA, and Admin journeys on http://localhost:4200', async ({
+    browser,
     request,
   }, testInfo) => {
     const isMobile = testInfo.project.name === 'mobile-chromium';
+    const viewport = isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 };
+    const contextOptions = isMobile
+      ? { viewport, hasTouch: true, isMobile: true }
+      : { viewport };
+
     const todayIst = formatIstDate(0);
     const checkOutTodayPlus2 = formatIstDate(2);
     const currentMonth = formatIstMonth();
@@ -278,384 +291,475 @@ test.describe.serial('Live Full-Stack E2E Sweep (Desktop & Mobile)', () => {
 
     const candidates = isMobile ? mobileCandidates : desktopCandidates;
     let scenario = candidates[0];
-    for (const candidate of candidates) {
-      const probe = await request.get(
-        `${API_BASE}/api/v1/properties/${candidate.villaSlug}?checkIn=${todayIst}&checkOut=${checkOutTodayPlus2}&adults=2`,
-      );
-      if (probe.ok()) {
-        const body = (await probe.json()) as {
-          units: { id: string; unitType: string }[];
-          availableUnitIds?: string[] | null;
-        };
-        const hasOpenRoom = body.units.some(
-          (u) => u.unitType === 'ROOM' && (body.availableUnitIds ?? []).includes(u.id),
+    let foundOpen = false;
+    for (let attempt = 0; attempt < 2 && !foundOpen; attempt += 1) {
+      for (const candidate of candidates) {
+        const probe = await request.get(
+          `${API_BASE}/api/v1/properties/${candidate.villaSlug}?checkIn=${todayIst}&checkOut=${checkOutTodayPlus2}&adults=2`,
         );
-        if (hasOpenRoom) {
-          scenario = candidate;
-          break;
+        if (probe.ok()) {
+          const body = (await probe.json()) as {
+            units: { id: string; unitType: string }[];
+            availableUnitIds?: string[] | null;
+          };
+          const hasOpenRoom = body.units.some(
+            (u) => u.unitType === 'ROOM' && (body.availableUnitIds ?? []).includes(u.id),
+          );
+          if (hasOpenRoom) {
+            scenario = candidate;
+            foundOpen = true;
+            break;
+          }
         }
       }
+      if (!foundOpen && attempt === 0) {
+        clearSyntheticE2eBlocksForDate(todayIst, checkOutTodayPlus2);
+      }
     }
+    expect(foundOpen, `No open candidate room for ${todayIst}..${checkOutTodayPlus2}`).toBe(true);
 
     resetOtpRedisKeys(scenario.guestPhone);
     resetOtpRedisKeys(scenario.caretakerPhone);
 
-    const monitor = attachStrictMonitors(page);
+    const guestCtx = await browser.newContext(contextOptions);
+    const ownerCtx = await browser.newContext(contextOptions);
+    const opsCtx = await browser.newContext(contextOptions);
+    const adminCtx = await browser.newContext(contextOptions);
 
-    // -------------------------------------------------------------------------
-    // 1. GUEST STOREFRONT (www SSR :4000) -> SEARCH -> FILTER -> QUOTE -> HOLD
-    // -------------------------------------------------------------------------
-    const ssrRes = await request.get(`http://localhost:4000/stays/${scenario.citySlug}`);
-    expect(ssrRes.status()).toBe(200);
-    const ssrHtml = await ssrRes.text();
-    expect(ssrHtml).toContain('LodgingBusiness');
-    expect(ssrHtml).toContain(scenario.cityName);
+    const guestPage = await guestCtx.newPage();
+    const ownerPage = await ownerCtx.newPage();
+    const opsPage = await opsCtx.newPage();
+    const adminPage = await adminCtx.newPage();
 
-    await page.goto('http://localhost:4000/');
-    await expect(page.getByTestId('search-city-input')).toBeVisible();
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} home`);
+    const guestMonitor = attachStrictMonitors(guestPage, 'guest');
+    const ownerMonitor = attachStrictMonitors(ownerPage, 'owner');
+    const opsMonitor = attachStrictMonitors(opsPage, 'ops');
+    const adminMonitor = attachStrictMonitors(adminPage, 'admin');
 
-    await page.getByTestId('search-city-input').fill(scenario.cityName);
-    await page.getByTestId('search-checkin-input').fill(todayIst);
-    await page.getByTestId('search-checkout-input').fill(checkOutTodayPlus2);
-    await page.getByTestId('search-adults-input').fill('2');
-    await page.getByTestId('search-submit-btn').click();
+    try {
+      // -----------------------------------------------------------------------
+      // 1. GUEST STOREFRONT (SSR :4200) -> SEARCH -> QUOTE -> HOLD -> KYC + RBAC
+      // -----------------------------------------------------------------------
+      const ssrRes = await request.get(`http://localhost:4200/stays/${scenario.citySlug}`);
+      expect(ssrRes.status()).toBe(200);
+      const ssrHtml = await ssrRes.text();
+      expect(ssrHtml).toContain('LodgingBusiness');
+      expect(ssrHtml).toContain(scenario.cityName);
 
-    await expect(page).toHaveURL(new RegExp(`/stays/${scenario.citySlug}`));
-    await expect(page.locator(`a[href*="/villa/${scenario.villaSlug}"]`)).toBeVisible();
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} stays`);
+      // Verify unauthenticated access redirects cleanly to /login?returnUrl=...
+      await guestPage.goto('http://localhost:4200/admin/properties');
+      await expect(guestPage).toHaveURL(/\/login\?returnUrl=%2Fadmin%2Fproperties/);
 
-    // Filter with amenity checkbox + apply
-    await page.getByTestId(scenario.filterTestId).check();
-    await page.getByTestId('filter-apply-btn').click();
-    await expect(page.locator(`a[href*="/villa/${scenario.villaSlug}"]`)).toBeVisible();
+      await guestPage.goto('http://localhost:4200/');
+      await expect(guestPage.getByTestId('search-city-input')).toBeVisible();
+      await assertViewportAndImagesHealthy(guestPage, `${testInfo.project.name} home`);
 
-    await page.locator(`a[href*="/villa/${scenario.villaSlug}"]`).click();
-    await expect(page).toHaveURL(new RegExp(`/villa/${scenario.villaSlug}`));
-    await expect(page.locator('h1')).toContainText(scenario.villaTitle);
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} pdp`);
+      await guestPage.getByTestId('search-city-input').fill(scenario.cityName);
+      await guestPage.getByTestId('search-checkin-input').fill(todayIst);
+      await guestPage.getByTestId('search-checkout-input').fill(checkOutTodayPlus2);
+      await guestPage.getByTestId('search-adults-input').fill('2');
+      await guestPage.getByTestId('search-submit-btn').click();
 
-    // Verify capacity indicator when exceeding suite maxGuests, then lower back to 2 to unlock a suite dynamically
-    const firstRoomAny = page.locator('[data-testid^="unit-option-room-"]').first();
-    const roomSummaryText = (await firstRoomAny.textContent()) ?? '';
-    const maxMatch = /\(max (\d+)\)/i.exec(roomSummaryText);
-    const overCapacity = String((maxMatch ? Number(maxMatch[1]) : 3) + 1);
-    await page.getByTestId('pdp-adults-input').fill(overCapacity);
-    await expect(firstRoomAny).toContainText(/Fits up to \d+ guests/);
-    await page.getByTestId('pdp-adults-input').fill('2');
+      await expect(guestPage).toHaveURL(new RegExp(`/stays/${scenario.citySlug}`));
+      await expect(guestPage.locator(`a[href*="/villa/${scenario.villaSlug}"]`).first()).toBeVisible();
+      await expect(guestPage.getByTestId('card-per-guest-split').first()).toBeVisible();
+      await guestPage.getByTestId('stays-map-toggle').click();
+      await expect(guestPage.getByTestId('stays-map-panel')).toBeVisible();
+      await guestPage.getByTestId('stays-map-toggle').click();
+      await assertViewportAndImagesHealthy(guestPage, `${testInfo.project.name} stays`);
 
-    // Select first enabled ROOM unit on live availability grid
-    const enabledRoomBtn = page.locator('[data-testid^="unit-option-room-"]:not([disabled])').first();
-    await expect(enabledRoomBtn).toBeVisible();
-    const roomTestId = await enabledRoomBtn.getAttribute('data-testid');
-    expect(roomTestId).toBeTruthy();
-    const selectedUnitId = roomTestId!.replace('unit-option-room-', '');
-    await enabledRoomBtn.click();
+      await guestPage.getByTestId(scenario.filterTestId).check();
+      await guestPage.getByTestId('filter-apply-btn').click();
+      await expect(guestPage.locator(`a[href*="/villa/${scenario.villaSlug}"]`).first()).toBeVisible();
 
-    // Select first Meal Plan if present and apply coupon UTTARAKHAND10
-    const mealSelect = page.getByTestId('meal-plan-toggle');
-    if ((await mealSelect.count()) > 0) {
-      await mealSelect.selectOption({ index: 1 });
-      await page.getByTestId('pdp-veg-adults').fill('2');
-    }
-    await page.getByTestId('coupon-code-input').fill('UTTARAKHAND10');
-    await page.getByTestId('coupon-apply-btn').click();
-    await expect(page.getByTestId('quote-breakdown')).toContainText('₹');
+      await guestPage.locator(`a[href*="/villa/${scenario.villaSlug}"]`).first().click();
+      await expect(guestPage).toHaveURL(new RegExp(`/villa/${scenario.villaSlug}`));
+      await expect(guestPage.locator('h1')).toContainText(scenario.villaTitle);
+      await expect(guestPage.getByTestId('pdp-altitude-badge')).toBeVisible();
+      await expect(guestPage.getByTestId('pdp-transparency-grid')).toBeVisible();
+      await expect(guestPage.getByTestId('pdp-travel-time')).toBeVisible();
+      await expect(guestPage.getByTestId('pdp-cancellation-timeline')).toBeVisible();
+      await expect(guestPage.getByTestId('pdp-per-person-split')).toBeVisible();
+      await expect(guestPage.getByTestId('pdp-view-all-photos-btn')).toBeVisible();
+      await guestPage.getByTestId('pdp-view-all-photos-btn').click();
+      await expect(guestPage.getByTestId('pdp-lightbox-modal')).toBeVisible();
+      await guestPage.getByTestId('lightbox-close-btn').click();
+      await expect(guestPage.getByTestId('pdp-lightbox-modal')).toBeHidden();
+      await assertViewportAndImagesHealthy(guestPage, `${testInfo.project.name} pdp`);
 
-    // Reserve (mobile sticky vs desktop card)
-    const mobileReserve = page.getByTestId('mobile-reserve-btn');
-    if (isMobile && (await mobileReserve.isVisible())) {
-      await mobileReserve.click();
-    } else {
-      await page.getByTestId('proceed-to-pay-btn').click();
-    }
-    await expect(page).toHaveURL(/\/checkout\/new/);
-    await expect(page.getByTestId('checkout-price-summary')).toContainText('₹');
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} checkout`);
+      const firstRoomAny = guestPage.locator('[data-testid^="unit-option-room-"]').first();
+      const roomSummaryText = (await firstRoomAny.textContent()) ?? '';
+      const maxMatch = /\(max (\d+)\)/i.exec(roomSummaryText);
+      const overCapacity = String((maxMatch ? Number(maxMatch[1]) : 3) + 1);
+      await guestPage.getByTestId('pdp-adults-input').fill(overCapacity);
+      await expect(firstRoomAny).toContainText(/Fits up to \d+ guests/);
+      await guestPage.getByTestId('pdp-adults-input').fill('2');
 
-    // Live Guest OTP login inside Checkout
-    await page.getByTestId('checkout-phone-input').fill(scenario.guestPhone);
-    await page.getByTestId('checkout-send-otp-btn').click();
-    await expect(page.getByTestId('checkout-otp-input')).toBeVisible();
-    const guestOtp = await readOtpFromRedis(scenario.guestPhone);
-    await page.getByTestId('checkout-otp-input').fill(guestOtp);
-    await page.getByTestId('checkout-verify-otp-btn').click();
+      const enabledRoomBtn = guestPage.locator('[data-testid^="unit-option-room-"]:not([disabled])').first();
+      await expect(enabledRoomBtn).toBeVisible();
+      const roomTestId = await enabledRoomBtn.getAttribute('data-testid');
+      expect(roomTestId).toBeTruthy();
+      const selectedUnitId = roomTestId!.replace('unit-option-room-', '');
+      await enabledRoomBtn.click();
 
-    const payBtn = page.getByTestId('proceed-to-pay-btn');
-    await expect(payBtn).toBeEnabled();
-
-    // Rapid double click -> verify single Idempotency-Key POST /api/v1/bookings/hold succeeds (201)
-    let holdCallCount = 0;
-    const onHoldReq = (req: { url: () => string; method: () => string }) => {
-      if (req.url().endsWith('/api/v1/bookings/hold') && req.method() === 'POST') {
-        holdCallCount += 1;
+      const mealSelect = guestPage.getByTestId('meal-plan-toggle');
+      if ((await mealSelect.count()) > 0) {
+        await mealSelect.selectOption({ index: 1 });
+        await guestPage.getByTestId('pdp-veg-adults').fill('2');
       }
-    };
-    page.on('request', onHoldReq);
-    const holdResPromise = page.waitForResponse(
-      (res) => res.url().endsWith('/api/v1/bookings/hold') && res.request().method() === 'POST',
-    );
-    await payBtn.dblclick();
-    const holdRes = await holdResPromise;
-    page.off('request', onHoldReq);
-    expect(holdRes.status()).toBe(201);
-    expect(holdCallCount).toBe(1);
-    const holdPayload = (await holdRes.json()) as {
-      bookingCode: string;
-      razorpayOrderId: string;
-      amountInPaise: number;
-    };
-    const bookingCode = holdPayload.bookingCode;
-    expect(bookingCode).toBeTruthy();
+      await guestPage.getByTestId('coupon-code-input').fill('HILLS10');
+      await guestPage.getByTestId('coupon-apply-btn').click();
+      await expect(guestPage.getByTestId('quote-breakdown')).toContainText('₹');
+      await expect(guestPage.getByTestId('quote-breakdown')).toContainText('HILLS10');
 
-    await expect(page.getByTestId('hold-countdown-timer')).toBeVisible();
-    await page.getByTestId('pay-now-confirm-btn').click();
+      const mobileReserve = guestPage.getByTestId('mobile-reserve-btn');
+      if (isMobile && (await mobileReserve.isVisible())) {
+        await mobileReserve.click();
+      } else {
+        await guestPage.getByTestId('proceed-to-pay-btn').click();
+      }
+      await expect(guestPage).toHaveURL(/\/checkout\/new/);
+      await expect(guestPage.getByTestId('checkout-price-summary')).toContainText('₹');
+      await assertViewportAndImagesHealthy(guestPage, `${testInfo.project.name} checkout`);
 
-    await expect(page).toHaveURL(new RegExp(`/bookings/${bookingCode}`));
-    await expect(page.getByTestId('booking-pending-banner')).toBeVisible();
+      await guestPage.getByTestId('checkout-phone-input').fill(scenario.guestPhone);
+      await guestPage.getByTestId('checkout-send-otp-btn').click();
+      await expect(guestPage.getByTestId('checkout-otp-input')).toBeVisible();
+      const guestOtp = await readOtpFromRedis(scenario.guestPhone);
+      await guestPage.getByTestId('checkout-otp-input').fill(guestOtp);
+      await guestPage.getByTestId('checkout-verify-otp-btn').click();
 
-    // Sign genuine HMAC-SHA256 payment.captured Razorpay webhook -> watch poll transition to CONFIRMED
-    const webhookBody = JSON.stringify({
-      event: 'payment.captured',
-      payload: {
-        payment: {
-          entity: {
-            id: `pay_live_${Date.now()}_${isMobile ? 'm' : 'd'}`,
-            order_id: holdPayload.razorpayOrderId,
-            amount: holdPayload.amountInPaise,
-            currency: 'INR',
-          },
-        },
-      },
-    });
-    const webhookSig = createHmac('sha256', WEBHOOK_SECRET).update(webhookBody).digest('hex');
-    const hookRes = await request.post(`${API_BASE}/api/v1/webhooks/razorpay`, {
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Razorpay-Signature': webhookSig,
-      },
-      data: webhookBody,
-    });
-    expect(hookRes.status()).toBe(200);
+      // Verify GUEST cannot enter /admin, /owner, or /ops
+      const payBtn = guestPage.getByTestId('proceed-to-pay-btn');
+      await expect(payBtn).toBeEnabled();
 
-    await expect(page.getByTestId('booking-confirmed-banner')).toBeVisible({ timeout: 12_000 });
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} booking-confirmed`);
-
-    // Download Invoice PDF (Section 9(5)) or verify Section 52 note, then upload real Guest KYC photo
-    if (scenario.hasPlatformGuestInvoice) {
-      const invoiceResPromise = page.waitForResponse(
-        (res) => res.url().includes(`/api/v1/bookings/${bookingCode}/invoice`),
+      let holdCallCount = 0;
+      const onHoldReq = (req: { url: () => string; method: () => string }) => {
+        if (req.url().endsWith('/api/v1/bookings/hold') && req.method() === 'POST') {
+          holdCallCount += 1;
+        }
+      };
+      guestPage.on('request', onHoldReq);
+      const holdResPromise = guestPage.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/bookings/hold') && res.request().method() === 'POST',
       );
-      await page.getByTestId('download-invoice-btn').click();
-      const invoiceRes = await invoiceResPromise;
-      expect(invoiceRes.status()).toBe(200);
-      expect(invoiceRes.headers()['content-type']).toContain('application/pdf');
-    } else {
-      await expect(page.getByTestId('section52-invoice-note')).toBeVisible();
+      await payBtn.dblclick();
+      const holdRes = await holdResPromise;
+      guestPage.off('request', onHoldReq);
+      expect(holdRes.status()).toBe(201);
+      expect(holdCallCount).toBe(1);
+      const holdPayload = (await holdRes.json()) as {
+        bookingCode: string;
+        razorpayOrderId: string;
+        amountInPaise: number;
+      };
+      const bookingCode = holdPayload.bookingCode;
+      expect(bookingCode).toBeTruthy();
+
+      await expect(guestPage.getByTestId('hold-countdown-timer')).toBeVisible();
+      await expect(guestPage.getByTestId('dev-simulate-payment-btn')).toBeVisible();
+
+      if (isMobile) {
+        const simPromise = guestPage.waitForResponse(
+          (res) =>
+            res.url().includes('/api/v1/dev/payments/simulate-success') &&
+            res.request().method() === 'POST',
+        );
+        await guestPage.getByTestId('dev-simulate-payment-btn').click();
+        expect((await simPromise).status()).toBe(200);
+        await expect(guestPage).toHaveURL(new RegExp(`/bookings/${bookingCode}`));
+      } else {
+        await guestPage.getByTestId('pay-now-confirm-btn').click();
+
+        await expect(guestPage).toHaveURL(new RegExp(`/bookings/${bookingCode}`));
+        await expect(guestPage.getByTestId('booking-pending-banner')).toBeVisible();
+
+        const webhookBody = JSON.stringify({
+          event: 'payment.captured',
+          payload: {
+            payment: {
+              entity: {
+                id: `pay_live_${Date.now()}_${isMobile ? 'm' : 'd'}`,
+                order_id: holdPayload.razorpayOrderId,
+                amount: holdPayload.amountInPaise,
+                currency: 'INR',
+              },
+            },
+          },
+        });
+        const webhookSig = createHmac('sha256', WEBHOOK_SECRET).update(webhookBody).digest('hex');
+        const hookRes = await request.post(`${API_BASE}/api/v1/webhooks/razorpay`, {
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Razorpay-Signature': webhookSig,
+          },
+          data: webhookBody,
+        });
+        expect(hookRes.status()).toBe(200);
+      }
+
+      await expect(guestPage.getByTestId('booking-confirmed-banner')).toBeVisible({ timeout: 12_000 });
+      await expect(guestPage.getByTestId('booking-itemized-summary')).toContainText(scenario.villaTitle);
+      await expect(guestPage.getByTestId('booking-maps-btn')).toBeVisible();
+      await assertViewportAndImagesHealthy(guestPage, `${testInfo.project.name} booking-confirmed`);
+
+      if (scenario.hasPlatformGuestInvoice) {
+        const invoiceResPromise = guestPage.waitForResponse(
+          (res) => res.url().includes(`/api/v1/bookings/${bookingCode}/invoice/pdf`),
+        );
+        await guestPage.getByTestId('download-invoice-btn').click();
+        const invoiceRes = await invoiceResPromise;
+        expect(invoiceRes.status()).toBe(200);
+        expect(invoiceRes.headers()['content-type']).toContain('application/pdf');
+      } else {
+        await expect(guestPage.getByTestId('section52-invoice-note')).toBeVisible();
+      }
+
+      await guestPage.getByTestId('kyc-guest-name-input').fill(scenario.guestName);
+      await guestPage.getByTestId('kyc-id-type-select').selectOption('AADHAAR');
+      await guestPage.getByTestId('kyc-file-input').setInputFiles({
+        name: 'guest-id.png',
+        mimeType: 'image/png',
+        buffer: TINY_PNG_BUFFER,
+      });
+      await guestPage.getByTestId('kyc-submit-btn').click();
+      await expect(guestPage.getByTestId('kyc-success-banner')).toBeVisible();
+      await expect(guestPage.getByTestId('kyc-uploaded-list')).toContainText(scenario.guestName);
+
+      // Re-verify booked leaf unit is now unavailable on PDP for the exact booked dates
+      await guestPage.goto(
+        `http://localhost:4200/villa/${scenario.villaSlug}?checkIn=${todayIst}&checkOut=${checkOutTodayPlus2}&adults=2`,
+      );
+      await expect(guestPage.getByTestId(`unit-option-room-${selectedUnitId}`)).toBeDisabled();
+      await guestPage.waitForLoadState('networkidle');
+
+      for (const restricted of ['/owner/dashboard', '/ops/today', '/admin/properties']) {
+        await guestPage.goto(`http://localhost:4200${restricted}`);
+        await expect(guestPage).toHaveURL(/\/unauthorized/);
+        await expect(guestPage.getByTestId('unauthorized-page')).toBeVisible();
+      }
+
+      // -----------------------------------------------------------------------
+      // 2. HOMEOWNER PORTAL (Context A: /owner/*) + CONCURRENT GUEST SEARCH CHECK (Context B)
+      // -----------------------------------------------------------------------
+      await ownerPage.goto('http://localhost:4200/login');
+      await ownerPage.getByTestId('login-tab-password').click();
+      await ownerPage.getByTestId('login-email-input').fill(scenario.ownerEmail);
+      await ownerPage.getByTestId('login-password-input').fill(ADMIN_PASSWORD);
+      await ownerPage.getByTestId('login-password-submit').click();
+
+      await expect(ownerPage).toHaveURL(/\/owner\/dashboard/);
+      await expect(ownerPage.getByTestId('owner-occupancy-pct')).toBeVisible();
+      await assertViewportAndImagesHealthy(ownerPage, `${testInfo.project.name} owner-dashboard`);
+
+      await ownerPage.reload();
+      await expect(ownerPage).toHaveURL(/\/owner\/dashboard/);
+      await expect(ownerPage.getByTestId('owner-occupancy-pct')).toBeVisible();
+
+      await ownerPage.getByRole('link', { name: 'Calendar & Blocks' }).click();
+      await expect(ownerPage).toHaveURL(/\/owner\/calendar/);
+      await expect(ownerPage.getByTestId('owner-cal-weekdays')).toBeVisible();
+      await ownerPage.getByTestId('owner-block-unit').selectOption(selectedUnitId);
+      await ownerPage.getByTestId('owner-block-start').fill(scenario.blockStart);
+      await ownerPage.getByTestId('owner-block-end').fill(scenario.blockEnd);
+      await ownerPage.getByTestId('owner-block-reason').fill('Owner Retreat E2E');
+      await ownerPage.getByTestId('owner-block-submit').click();
+      await expect(ownerPage.getByTestId('owner-unblock-btn').first()).toBeVisible();
+
+      // Context B (Guest session remains intact on :4200) verifies blocked room disappears immediately
+      await guestPage.goto(
+        `http://localhost:4200/villa/${scenario.villaSlug}?checkIn=${scenario.blockStart}&checkOut=${scenario.blockEnd}&adults=2`,
+      );
+      await expect(guestPage.getByTestId(`unit-option-room-${selectedUnitId}`)).toBeDisabled();
+      await guestPage.waitForLoadState('networkidle');
+
+      // Back in Context A: Unblock so seed inventory stays clean & verify Payouts PDF
+      await Promise.all([
+        ownerPage.waitForResponse(
+          (res) => res.url().includes('/api/v1/owner/blocks/') && res.request().method() === 'DELETE',
+        ),
+        ownerPage.getByTestId('owner-unblock-btn').first().click(),
+      ]);
+      await ownerPage.waitForLoadState('networkidle');
+
+      await ownerPage.getByRole('link', { name: 'Payout Statements' }).click();
+      await expect(ownerPage).toHaveURL(/\/owner\/payouts/);
+      await expect(ownerPage.getByTestId('owner-net-total')).toContainText('₹');
+      const ownerPdfPromise = ownerPage.waitForResponse((res) =>
+        res.url().includes('/api/v1/owner/payouts/export-pdf'),
+      );
+      await ownerPage.getByTestId('owner-payout-pdf-btn').click();
+      const ownerPdfRes = await ownerPdfPromise;
+      expect(ownerPdfRes.status()).toBe(200);
+      expect(ownerPdfRes.headers()['content-type']).toContain('application/pdf');
+      await assertViewportAndImagesHealthy(ownerPage, `${testInfo.project.name} owner-payouts`);
+
+      // -----------------------------------------------------------------------
+      // 3. CARETAKER OPS PWA (Context C: /ops/*)
+      // -----------------------------------------------------------------------
+      await opsPage.goto('http://localhost:4200/login');
+      await opsPage.getByTestId('login-phone-input').fill(scenario.caretakerPhone);
+      await opsPage.getByTestId('login-otp-submit').click();
+      await expect(opsPage.getByTestId('login-otp-input')).toBeVisible();
+      const caretakerOtp = await readOtpFromRedis(scenario.caretakerPhone);
+      await opsPage.getByTestId('login-otp-input').fill(caretakerOtp);
+      await opsPage.getByTestId('login-otp-submit').click();
+
+      await expect(opsPage).toHaveURL(/\/ops\/today/);
+      await expect(opsPage.getByTestId('ops-meal-headcounts')).toBeVisible();
+      const arrivalCheckinLink = opsPage.locator(
+        `a[data-testid="ops-checkin-link"][href*="${bookingCode}"]`,
+      );
+      await expect(arrivalCheckinLink).toBeVisible();
+      await assertViewportAndImagesHealthy(opsPage, `${testInfo.project.name} ops-today`);
+
+      await arrivalCheckinLink.click();
+      await expect(opsPage).toHaveURL(new RegExp(`/ops/checkin/${bookingCode}`));
+      await opsPage.getByTestId('ops-kyc-signed-url-btn').first().click();
+      await expect(opsPage.getByTestId('ops-signed-url-box')).toBeVisible();
+      await Promise.all([
+        opsPage.waitForResponse(
+          (res) => res.url().includes('/verify') && res.request().method() === 'POST' && res.status() === 200,
+        ),
+        opsPage.getByTestId('ops-kyc-verify-btn').first().click(),
+      ]);
+      await expect(opsPage.getByTestId('ops-mark-checkin-btn')).toBeEnabled();
+      await Promise.all([
+        opsPage.waitForResponse(
+          (res) =>
+            res.url().includes(`/api/v1/ops/bookings/${bookingCode}/checkin`) &&
+            res.request().method() === 'POST' &&
+            res.status() === 200,
+        ),
+        opsPage.getByTestId('ops-mark-checkin-btn').click(),
+      ]);
+      await expect(opsPage.locator('body')).toContainText('CHECKED_IN');
+
+      await opsPage.goto(`http://localhost:4200/ops/checkout/${bookingCode}`);
+      await opsPage.locator('#ops-insp-photo').setInputFiles({
+        name: 'room-inspection.png',
+        mimeType: 'image/png',
+        buffer: TINY_PNG_BUFFER,
+      });
+      const inspUploadPromise = opsPage.waitForResponse((res) =>
+        res.url().includes(`/api/v1/ops/bookings/${bookingCode}/inspection-photo`),
+      );
+      await opsPage.getByRole('button', { name: 'Upload Inspection Photo' }).click();
+      expect((await inspUploadPromise).status()).toBe(201);
+
+      await expect(opsPage.getByTestId('ops-insp-signed-url-btn').first()).toBeVisible();
+      await opsPage.getByTestId('ops-insp-signed-url-btn').first().click();
+      await expect(opsPage.getByTestId('ops-insp-signed-url-box')).toBeVisible();
+
+      await opsPage.getByTestId('ops-mark-checkout-btn').click();
+      await expect(opsPage.locator('body')).toContainText('COMPLETED');
+      await assertViewportAndImagesHealthy(opsPage, `${testInfo.project.name} ops-checkout`);
+
+      // -----------------------------------------------------------------------
+      // 4. SUPER ADMIN CONSOLE (Context D: /admin/*)
+      // -----------------------------------------------------------------------
+      await adminPage.goto('http://localhost:4200/login');
+      await adminPage.getByTestId('login-tab-password').click();
+      await adminPage.getByTestId('login-email-input').fill(ADMIN_EMAIL);
+      await adminPage.getByTestId('login-password-input').fill(ADMIN_PASSWORD);
+      await adminPage.getByTestId('login-password-submit').click();
+
+      await expect(adminPage).toHaveURL(/\/admin\/properties/);
+      await adminPage.waitForLoadState('networkidle');
+      await adminPage.reload();
+      await expect(adminPage).toHaveURL(/\/admin\/properties/);
+      await adminPage.waitForLoadState('networkidle');
+
+      await adminPage.getByRole('link', { name: 'Pricing & Tax Rules' }).click();
+      await expect(adminPage).toHaveURL(/\/admin\/pricing/);
+      await expect(adminPage.getByTestId('override-unit-select')).toBeVisible();
+      await adminPage.locator('#ov-start').fill(scenario.overrideStart);
+      await adminPage.locator('#ov-end').fill(scenario.overrideEnd);
+      await adminPage.locator('#ov-price').fill('11500');
+      await adminPage.locator('#ov-min').fill('2');
+      await adminPage.locator('#ov-label').fill('Live E2E Override');
+      const overrideCreatePromise = adminPage.waitForResponse(
+        (res) => res.url().endsWith('/pricing-overrides') && res.request().method() === 'POST',
+      );
+      await adminPage.getByTestId('override-submit-btn').click();
+      expect((await overrideCreatePromise).status()).toBe(201);
+
+      const overrideRow = adminPage.locator('div.rounded.border', { hasText: 'Live E2E Override' }).filter({
+        has: adminPage.getByRole('button', { name: 'Delete' }),
+      }).first();
+      await expect(overrideRow).toBeVisible();
+      await Promise.all([
+        adminPage.waitForResponse((res) => res.url().includes('/api/v1/admin/pricing-overrides/') && res.request().method() === 'DELETE'),
+        overrideRow.getByRole('button', { name: 'Delete' }).click(),
+      ]);
+      await adminPage.waitForLoadState('networkidle');
+      await assertViewportAndImagesHealthy(adminPage, `${testInfo.project.name} admin-pricing`);
+
+      await adminPage.getByRole('link', { name: 'Bookings & WhatsApp' }).click();
+      await expect(adminPage).toHaveURL(/\/admin\/bookings/);
+      await expect(adminPage.getByTestId('manual-wa-submit')).toBeEnabled();
+      await adminPage.getByTestId('manual-wa-phone').fill(scenario.guestPhone);
+      await adminPage.locator('#wa-name').fill('WhatsApp Concierge Guest');
+      await adminPage.getByTestId('manual-wa-checkin').fill(scenario.waStart);
+      await adminPage.getByTestId('manual-wa-checkout').fill(scenario.waEnd);
+      await adminPage.getByTestId('manual-wa-ttl').fill('120');
+      const waHoldPromise = adminPage.waitForResponse(
+        (res) => res.url().endsWith('/api/v1/admin/bookings/manual') && res.request().method() === 'POST',
+      );
+      await adminPage.getByTestId('manual-wa-submit').click();
+      const waHoldRes = await waHoldPromise;
+      expect(waHoldRes.status()).toBe(201);
+      const waData = (await waHoldRes.json()) as { bookingCode: string };
+      await expect(adminPage.getByTestId('manual-wa-payment-link')).toBeVisible();
+
+      const waRow = adminPage.locator('tr', { hasText: waData.bookingCode }).filter({
+        has: adminPage.getByTestId('admin-cancel-booking-btn'),
+      }).first();
+      await expect(waRow).toBeVisible();
+      await waRow.getByTestId('admin-cancel-booking-btn').click();
+      await expect(adminPage.getByTestId('cancel-confirm-modal')).toBeVisible();
+      await Promise.all([
+        adminPage.waitForResponse((res) => res.url().includes(`/api/v1/admin/bookings/${waData.bookingCode}/cancel`) && res.request().method() === 'POST'),
+        adminPage.getByTestId('confirm-cancel-btn').click(),
+      ]);
+      await adminPage.waitForLoadState('networkidle');
+      await assertViewportAndImagesHealthy(adminPage, `${testInfo.project.name} admin-bookings`);
+
+      await adminPage.getByRole('link', { name: 'Finance & GSTR-8' }).click();
+      await expect(adminPage).toHaveURL(/\/admin\/finance/);
+      await adminPage.locator('#fin-month').fill(currentMonth);
+      await adminPage.locator('#fin-month').dispatchEvent('change');
+
+      await adminPage.getByRole('tab', { name: /Monthly GSTR-8/i }).click();
+      await expect(adminPage.getByTestId('gstr8-total-tcs')).toContainText('₹');
+      const gstrCsvPromise = adminPage.waitForResponse(
+        (res) => res.url().includes('/api/v1/admin/finance/gstr8') && res.url().includes('format=csv'),
+      );
+      await adminPage.getByTestId('gstr8-csv-btn').click();
+      expect((await gstrCsvPromise).status()).toBe(200);
+      await assertViewportAndImagesHealthy(adminPage, `${testInfo.project.name} admin-finance-gstr8`);
+
+      await adminPage.getByRole('tab', { name: /Sequential FY Invoices/i }).click();
+      const invPdfPromise = adminPage.waitForResponse(
+        (res) => res.url().includes('/api/v1/admin/finance/invoices/') && res.url().endsWith('/pdf'),
+      );
+      await adminPage.getByTestId('admin-invoice-pdf-btn').first().click();
+      const adminInvRes = await invPdfPromise;
+      expect(adminInvRes.status()).toBe(200);
+      expect(adminInvRes.headers()['content-type']).toContain('application/pdf');
+      await assertViewportAndImagesHealthy(adminPage, `${testInfo.project.name} admin-finance-invoices`);
+
+      guestMonitor.assertClean(testInfo.project.name);
+      ownerMonitor.assertClean(testInfo.project.name);
+      opsMonitor.assertClean(testInfo.project.name);
+      adminMonitor.assertClean(testInfo.project.name);
+    } finally {
+      await Promise.all([
+        guestCtx.close(),
+        ownerCtx.close(),
+        opsCtx.close(),
+        adminCtx.close(),
+      ]);
     }
-
-    await page.getByTestId('kyc-guest-name-input').fill(scenario.guestName);
-    await page.getByTestId('kyc-id-type-select').selectOption('AADHAAR');
-    await page.getByTestId('kyc-file-input').setInputFiles({
-      name: 'guest-id.png',
-      mimeType: 'image/png',
-      buffer: TINY_PNG_BUFFER,
-    });
-    await page.getByTestId('kyc-submit-btn').click();
-    await expect(page.getByTestId('kyc-success-banner')).toBeVisible();
-
-    // -------------------------------------------------------------------------
-    // 2. HOMEOWNER PORTAL (:4002) -> DASHBOARD -> BLOCK DATES -> VERIFY SEARCH -> PAYOUTS PDF
-    // -------------------------------------------------------------------------
-    await page.goto('http://localhost:4002/login');
-    await page.getByTestId('owner-login-email').fill(scenario.ownerEmail);
-    await page.getByTestId('owner-login-password').fill(ADMIN_PASSWORD);
-    await page.getByTestId('owner-login-submit').click();
-
-    await expect(page).toHaveURL(/\/dashboard/);
-    await expect(page.getByTestId('owner-occupancy-pct')).toBeVisible();
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} owner-dashboard`);
-
-    // Reload to verify SameSite=Strict refresh cookie persistence
-    await page.reload();
-    await expect(page).toHaveURL(/\/dashboard/);
-    await expect(page.getByTestId('owner-occupancy-pct')).toBeVisible();
-
-    await page.goto('http://localhost:4002/calendar');
-    await expect(page.getByTestId('owner-cal-weekdays')).toBeVisible();
-    await page.getByTestId('owner-block-unit').selectOption(selectedUnitId);
-    await page.getByTestId('owner-block-start').fill(scenario.blockStart);
-    await page.getByTestId('owner-block-end').fill(scenario.blockEnd);
-    await page.getByTestId('owner-block-reason').fill('Owner Retreat E2E');
-    await page.getByTestId('owner-block-submit').click();
-    await expect(page.getByTestId('owner-unblock-btn').first()).toBeVisible();
-
-    // Cross-portal invariant check: Blocked room must now be disabled on live Storefront PDP
-    await page.goto(
-      `http://localhost:4000/villa/${scenario.villaSlug}?checkIn=${scenario.blockStart}&checkOut=${scenario.blockEnd}&adults=2`,
-    );
-    await expect(page.getByTestId(`unit-option-room-${selectedUnitId}`)).toBeDisabled();
-    await page.waitForLoadState('networkidle');
-
-    // Unblock on owner calendar so seed inventory stays clean & verify Payouts PDF
-    await page.goto('http://localhost:4002/calendar');
-    await page.locator('#cal-month-input').fill(scenario.blockStart.slice(0, 7));
-    await expect(page.getByTestId('owner-unblock-btn').first()).toBeVisible();
-    await Promise.all([
-      page.waitForResponse((res) => res.url().includes('/api/v1/owner/blocks/') && res.request().method() === 'DELETE'),
-      page.getByTestId('owner-unblock-btn').first().click(),
-    ]);
-    await page.waitForLoadState('networkidle');
-
-    await page.goto('http://localhost:4002/payouts');
-    await expect(page.getByTestId('owner-net-total')).toContainText('₹');
-    const ownerPdfPromise = page.waitForResponse((res) =>
-      res.url().includes('/api/v1/owner/payouts/export-pdf'),
-    );
-    await page.getByTestId('owner-payout-pdf-btn').click();
-    const ownerPdfRes = await ownerPdfPromise;
-    expect(ownerPdfRes.status()).toBe(200);
-    expect(ownerPdfRes.headers()['content-type']).toContain('application/pdf');
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} owner-payouts`);
-
-    // -------------------------------------------------------------------------
-    // 3. CARETAKER OPS PWA (:4003) -> OTP LOGIN -> TODAY -> SIGNED KYC -> CHECKIN -> CHECKOUT
-    // -------------------------------------------------------------------------
-    await page.goto('http://localhost:4003/login');
-    await page.getByTestId('ops-login-phone').fill(scenario.caretakerPhone);
-    await page.getByTestId('ops-login-submit').click();
-    await expect(page.getByTestId('ops-login-otp')).toBeVisible();
-    const caretakerOtp = await readOtpFromRedis(scenario.caretakerPhone);
-    await page.getByTestId('ops-login-otp').fill(caretakerOtp);
-    await page.getByTestId('ops-login-submit').click();
-
-    await expect(page).toHaveURL(/\/today/);
-    await expect(page.getByTestId('ops-meal-headcounts')).toBeVisible();
-    const arrivalCheckinLink = page.locator(
-      `a[data-testid="ops-checkin-link"][href*="${bookingCode}"]`,
-    );
-    await expect(arrivalCheckinLink).toBeVisible();
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} ops-today`);
-
-    await arrivalCheckinLink.click();
-    await expect(page).toHaveURL(new RegExp(`/checkin/${bookingCode}`));
-    await page.getByTestId('ops-kyc-signed-url-btn').first().click();
-    await expect(page.getByTestId('ops-signed-url-box')).toBeVisible();
-    await page.getByTestId('ops-kyc-verify-btn').first().click();
-    await page.getByTestId('ops-mark-checkin-btn').click();
-    await expect(page.locator('body')).toContainText('CHECKED_IN');
-
-    await page.goto(`http://localhost:4003/checkout/${bookingCode}`);
-    await page.locator('#ops-insp-photo').setInputFiles({
-      name: 'room-inspection.png',
-      mimeType: 'image/png',
-      buffer: TINY_PNG_BUFFER,
-    });
-    const inspUploadPromise = page.waitForResponse((res) =>
-      res.url().includes(`/api/v1/ops/bookings/${bookingCode}/inspection-photo`),
-    );
-    await page.getByRole('button', { name: 'Upload Inspection Photo' }).click();
-    expect((await inspUploadPromise).status()).toBe(201);
-
-    await expect(page.getByTestId('ops-insp-signed-url-btn').first()).toBeVisible();
-    await page.getByTestId('ops-insp-signed-url-btn').first().click();
-    await expect(page.getByTestId('ops-insp-signed-url-box')).toBeVisible();
-
-    await page.getByTestId('ops-mark-checkout-btn').click();
-    await expect(page.locator('body')).toContainText('COMPLETED');
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} ops-checkout`);
-
-    // -------------------------------------------------------------------------
-    // 4. ADMIN CONSOLE (:4001) -> OVERRIDES -> WHATSAPP HOLD -> CANCEL -> GSTR-8 & PDF
-    // -------------------------------------------------------------------------
-    await page.goto('http://localhost:4001/login');
-    await page.getByTestId('admin-login-email').fill(ADMIN_EMAIL);
-    await page.getByTestId('admin-login-password').fill(ADMIN_PASSWORD);
-    await page.getByTestId('admin-login-submit').click();
-
-    await expect(page).toHaveURL(/\/onboarding/);
-    await page.waitForLoadState('networkidle');
-    await page.reload();
-    await expect(page).toHaveURL(/\/onboarding/);
-    await page.waitForLoadState('networkidle');
-
-    await page.getByRole('tab', { name: /Units, Overrides/i }).click();
-    await expect(page.getByTestId('override-unit-select')).toBeVisible();
-    await page.locator('#ov-start').fill(scenario.overrideStart);
-    await page.locator('#ov-end').fill(scenario.overrideEnd);
-    await page.locator('#ov-price').fill('11500');
-    await page.locator('#ov-min').fill('2');
-    await page.locator('#ov-label').fill('Live E2E Override');
-    const overrideCreatePromise = page.waitForResponse(
-      (res) => res.url().endsWith('/pricing-overrides') && res.request().method() === 'POST',
-    );
-    await page.getByTestId('override-submit-btn').click();
-    expect((await overrideCreatePromise).status()).toBe(201);
-
-    const overrideRow = page.locator('div.rounded.border', { hasText: 'Live E2E Override' }).filter({
-      has: page.getByRole('button', { name: 'Delete' }),
-    }).first();
-    await expect(overrideRow).toBeVisible();
-    await Promise.all([
-      page.waitForResponse((res) => res.url().includes('/api/v1/admin/pricing-overrides/') && res.request().method() === 'DELETE'),
-      overrideRow.getByRole('button', { name: 'Delete' }).click(),
-    ]);
-    await page.waitForLoadState('networkidle');
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} admin-onboarding`);
-
-    await page.goto('http://localhost:4001/bookings');
-    await expect(page.getByTestId('manual-wa-submit')).toBeEnabled();
-    await page.getByTestId('manual-wa-phone').fill(scenario.guestPhone);
-    await page.locator('#wa-name').fill('WhatsApp Concierge Guest');
-    await page.getByTestId('manual-wa-checkin').fill(scenario.waStart);
-    await page.getByTestId('manual-wa-checkout').fill(scenario.waEnd);
-    await page.getByTestId('manual-wa-ttl').fill('120');
-    const waHoldPromise = page.waitForResponse(
-      (res) => res.url().endsWith('/api/v1/admin/bookings/manual') && res.request().method() === 'POST',
-    );
-    await page.getByTestId('manual-wa-submit').click();
-    const waHoldRes = await waHoldPromise;
-    expect(waHoldRes.status()).toBe(201);
-    const waData = (await waHoldRes.json()) as { bookingCode: string };
-    await expect(page.getByTestId('manual-wa-payment-link')).toBeVisible();
-
-    // Cancel that manual WA hold via inline confirm modal to leave dates clean
-    const waRow = page.locator('tr', { hasText: waData.bookingCode }).filter({
-      has: page.getByTestId('admin-cancel-booking-btn'),
-    }).first();
-    await expect(waRow).toBeVisible();
-    await waRow.getByTestId('admin-cancel-booking-btn').click();
-    await expect(page.getByTestId('cancel-confirm-modal')).toBeVisible();
-    await Promise.all([
-      page.waitForResponse((res) => res.url().includes(`/api/v1/admin/bookings/${waData.bookingCode}/cancel`) && res.request().method() === 'POST'),
-      page.getByTestId('confirm-cancel-btn').click(),
-    ]);
-    await page.waitForLoadState('networkidle');
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} admin-bookings`);
-
-    await page.goto('http://localhost:4001/finance');
-    await page.locator('#fin-month').fill(currentMonth);
-    await page.locator('#fin-month').dispatchEvent('change');
-
-    await page.getByRole('tab', { name: /Monthly GSTR-8/i }).click();
-    await expect(page.getByTestId('gstr8-total-tcs')).toContainText('₹');
-    const gstrCsvPromise = page.waitForResponse(
-      (res) => res.url().includes('/api/v1/admin/finance/gstr8') && res.url().includes('format=csv'),
-    );
-    await page.getByTestId('gstr8-csv-btn').click();
-    expect((await gstrCsvPromise).status()).toBe(200);
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} admin-finance-gstr8`);
-
-    await page.getByRole('tab', { name: /Sequential FY Invoices/i }).click();
-    const invPdfPromise = page.waitForResponse(
-      (res) => res.url().includes('/api/v1/admin/finance/invoices/') && res.url().endsWith('/pdf'),
-    );
-    await page.getByTestId('admin-invoice-pdf-btn').first().click();
-    const adminInvRes = await invPdfPromise;
-    expect(adminInvRes.status()).toBe(200);
-    expect(adminInvRes.headers()['content-type']).toContain('application/pdf');
-    await assertViewportAndImagesHealthy(page, `${testInfo.project.name} admin-finance-invoices`);
-
-    monitor.assertClean(testInfo.project.name);
   });
 });

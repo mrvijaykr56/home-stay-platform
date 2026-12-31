@@ -52,7 +52,10 @@ export function parseProblemError(err: unknown, fallback = 'Operation failed'): 
       ? (err.error as ProblemDetailDto)
       : undefined;
   const fieldErrors = body?.fieldErrors ?? {};
-  const baseMessage = body?.detail || body?.message || err.message || fallback;
+  const baseMessage =
+    body?.detail ||
+    body?.message ||
+    (err.status >= 502 ? fallback : err.message || fallback);
 
   if (err.status === 429 && retryAfterSeconds !== null) {
     const waitLabel =

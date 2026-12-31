@@ -8,7 +8,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   use: {
-    baseURL: 'http://localhost:4000',
+    baseURL: 'http://localhost:4200',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     actionTimeout: 15_000,
@@ -32,31 +32,11 @@ export default defineConfig({
       },
     },
   ],
-  webServer: [
-    {
-      command: 'node dist/www/server/server.mjs',
-      url: 'http://localhost:4000/',
-      reuseExistingServer: false,
-      env: { PORT: '4000' },
-      timeout: 60_000,
-    },
-    {
-      command: 'node scripts/serve-spa.mjs admin 4001',
-      url: 'http://localhost:4001/login',
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-    {
-      command: 'node scripts/serve-spa.mjs owner 4002',
-      url: 'http://localhost:4002/login',
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-    {
-      command: 'node scripts/serve-spa.mjs ops 4003',
-      url: 'http://localhost:4003/login',
-      reuseExistingServer: false,
-      timeout: 60_000,
-    },
-  ],
+  webServer: {
+    command: 'node dist/homestay/server/server.mjs',
+    url: 'http://localhost:4200/',
+    reuseExistingServer: false,
+    env: { PORT: '4200' },
+    timeout: 60_000,
+  },
 });

@@ -6,7 +6,7 @@
 - **Open P0 (Blocker):** 0
 - **Open P1 (Critical):** 0
 - **Open P2 (Minor):** 0
-- **Verified Fixed:** 46
+- **Verified Fixed:** 57
 - **Escalated (3-Strike Limit):** 0
 
 ---
@@ -474,3 +474,127 @@
 - **Regression Test Added:** `backend/src/test/java/com/homestay/catalog/CatalogEdgeCasesTest.java` (`searchMatchesAmenityVariantsLikeFiberWifiAndMangoOrchardLawn`) + live Mukteshwar `wifi=true` check in `frontend/e2e-live/live-fullstack.spec.ts`.
 - **Fix Summary:** Replaced exact string equality with normalized alphanumeric token matching `hasAmenityToken(...)` (`pool`, `petfriendly`/`petsallowed`, `lawn`, `wifi`) and guarded `Pageable.isUnpaged()` in `PropertySearchService.search`.
 - **Re-Test Verification:** Passed on `2026-12-31` (`.\mvnw.cmd clean verify`: `68/68` unit + `10/10` Testcontainers ITs + `4373/4596` = `95.15%` merged JaCoCo line coverage, plus live `GET /api/v1/properties?city=Mukteshwar&wifi=true` -> `1` result & `npx playwright test -c playwright.live.config.ts` `2/2`).
+
+### [ISS-047] Consolidated single-app Service Worker and SSR `modulepreload` leak restricted portal JS chunks on unauthorized routes
+- **Severity:** P1
+- **Module:** frontend-pwa | frontend-ssr | frontend-auth
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/ngsw-config.json`, `frontend/src/server.ts`, `frontend/e2e/guest-storefront.spec.ts`
+- **Observed Behavior:** During single-port `:4200` consolidation, `ngsw-config.json` `"installMode": "prefetch"` on `"/*.js"` and `@angular/ssr` `angular-app-manifest.mjs` route preloads caused browsers visiting `/admin/properties` unauthenticated or `/` anonymously to download `admin-properties-page` and other restricted portal JS chunks prior to route guard redirection.
+- **Root Cause:** Broad `"/*.js"` prefetch rule in `ngsw-config.json` prefetched all lazy route chunks in the background, and SSR server rendered `RenderMode.Client` HTML using route-level `<link rel="modulepreload">` hints.
+- **Regression Test Added:** `frontend/e2e/guest-storefront.spec.ts` (`blocks unauthorized access to /owner, /ops, and /admin without downloading restricted lazy chunks`).
+- **Fix Summary:** Split `ngsw-config.json` assets into `"app-shell"` (`prefetch` CSS/HTML/manifest) and `"lazy-app-chunks"` (`installMode: "lazy"` for `/*.js`) and updated `frontend/src/server.ts` to serve client-only portal/checkout/auth routes directly from `index.csr.html`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build`, `npx playwright test` `14/14` desktop & mobile, `npx playwright test -c playwright.live.config.ts` `2/2`).
+
+### [ISS-048] Unified initial bundle exceeded 500 kB budget (`503.21 kB`) due to eager Guest/Auth route imports
+- **Severity:** P2
+- **Module:** frontend-config
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/app.routes.ts`, `frontend/angular.json`
+- **Observed Behavior:** Initial `ng build` after consolidating all 4 surfaces emitted `503.21 kB` raw (`+3.21 kB` over the `500.00 kB` budget warning).
+- **Root Cause:** `/stays/:city`, `/villa/:slug`, `/checkout/:holdId`, and `/bookings/:code` were eagerly imported into `main.js`.
+- **Regression Test Added:** `npm run build` zero budget warnings verification (`Initial total: 440.64 kB / 115.19 kB transfer`).
+- **Fix Summary:** Converted `/stays/:city`, `/villa/:slug`, `/checkout/:holdId`, and `/bookings/:code` to `loadComponent` lazy imports inside `GuestShellComponent` while preserving SSR (`RenderMode.Server`) on `/` , `/stays/:city`, and `/villa/:slug`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run build` `Initial total: 440.64 kB`, zero budget warnings, `npx playwright test` `14/14`).
+
+### [ISS-049] LightboxModalComponent throws NG02952 runtime error due to pixel value in NgOptimizedImage `sizes` attribute
+- **Severity:** P1
+- **Module:** frontend-guest
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/guest/components/lightbox-modal.component.ts`, `frontend/src/app/features/guest/guest.spec.ts`
+- **Observed Behavior:** Mounting `LightboxModalComponent` with media (directly or via `VillaDetailPageComponent` photo gallery) threw `NG02952: The NgOptimizedImage directive has detected that 'sizes' was set to a string including pixel values`.
+- **Root Cause:** Thumbnail `<img [ngSrc]="item.cdnUrl" fill sizes="80px" />` supplied a fixed pixel string (`80px`) instead of a viewport-relative `vw` rule required by `NgOptimizedImage`.
+- **Regression Test Added:** `frontend/src/app/features/guest/guest.spec.ts` (`navigates photos and closes on Escape inside LightboxModalComponent` and `renders PDP per-person split, cancellation timeline, and opens bento lightbox from view-all button`).
+- **Fix Summary:** Replaced `sizes="80px"` with `sizes="(max-width: 640px) 20vw, 10vw"` on gallery thumbnail images.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build` `488.30 kB` zero warnings, `npm test` `6/6 shared-models + 30/30 homestay`).
+
+### [ISS-050] StaysPageComponent exposes dead "Show Map Pins" toggle on empty search results
+- **Severity:** P2
+- **Module:** frontend-guest
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/guest/stays.page.ts`, `frontend/e2e/guest-storefront.spec.ts`
+- **Observed Behavior:** Clicking `stays-map-toggle` (`Show Map Pins`) when `0` properties matched changed the label to `Hide Coordinates` without displaying `stays-map-panel`, which was gated inside the non-empty branch.
+- **Root Cause:** `stays-map-toggle` was rendered unconditionally in the Destination Guide header instead of only when results exist.
+- **Regression Test Added:** `frontend/e2e/guest-storefront.spec.ts` (asserts `stays-map-toggle` is hidden on empty results and toggles `stays-map-panel` cleanly when listings exist).
+- **Fix Summary:** Gated `stays-map-toggle` behind `@if (!loading() && sortedProperties().length > 0)`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build` `494.68 kB`, `npm test`, `npx playwright test` `14/14`, `npx playwright test -c playwright.live.config.ts` `2/2`).
+
+### [ISS-051] GuestShellComponent header route transition morphs pill geometry and renders white-on-white Sign In button mid-navigation
+- **Severity:** P1
+- **Module:** frontend-guest
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/guest/guest-shell.component.ts`
+- **Observed Behavior:** Captured in live mobile Chromium failure screenshot (`390x844` on `/stays/jim-corbett`): navigating from `/` to `/stays/*` with `transition-all duration-300` left the `rounded-full` dark translucent hero pill half-faded while `bg-white` appeared on the `Sign In` button before inherited `text-[#1C1917]` finished transitioning, causing temporary white-on-white button text.
+- **Root Cause:** Layout geometry (`transition-all duration-300` on `<header>` and inner container) morphed across route transitions, and `text-[#1C1917]` / `text-[#FAF8F5]` were inherited from an ancestor rather than bound directly alongside `bg-white` on `guest-login-link` and `guest-logout-btn`.
+- **Regression Test Added:** Verified via live Playwright `390x844` and `1440x900` route navigations across `/`, `/stays/:city`, `/villa/:slug`.
+- **Fix Summary:** Replaced `transition-all duration-300` layout morphing with `transition-colors duration-150` and bound explicit foreground colors directly on `guest-login-link` and `guest-logout-btn` matching their surface states.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npx playwright test` `14/14`, `npx playwright test -c playwright.live.config.ts` `2/2`).
+
+### [ISS-052] External Google Fonts stylesheet causes offline failure risk and `net::ERR_ABORTED` on fast route reloads
+- **Severity:** P1
+- **Module:** frontend-guest | frontend-pwa
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/index.html`, `frontend/src/styles.css`, `frontend/src/styles/luxury-theme.css`, `frontend/package.json`
+- **Observed Behavior:** Live mobile Chromium E2E flagged `requestfailed: GET https://fonts.gstatic.com/s/plusjakartasans/.../LDIoaomQNQcsA88c7O9yZ4KMCoOg4Ko40yyygA.woff2 -> net::ERR_ABORTED` during `ownerPage.reload()` right after login navigation.
+- **Root Cause:** Relying on external `fonts.googleapis.com` / `fonts.gstatic.com` at runtime created asynchronous third-party font fetches subject to abort on navigation/reload and broken typography in offline Caretaker PWA mode.
+- **Regression Test Added:** Verified via `npx playwright test -c playwright.live.config.ts` strict network monitor (`attachStrictMonitors` `assertClean` with `fonts.gstatic.com` completely eliminated).
+- **Fix Summary:** Self-hosted `@fontsource-variable/cormorant-garamond` and `@fontsource-variable/plus-jakarta-sans` locally via `styles.css` and `luxury-theme.css`, removing external Google Fonts links from `index.html`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npx playwright test` `14/14`, `npx playwright test -c playwright.live.config.ts` `2/2`).
+
+### [ISS-053] SSR `/media` proxy intercepts Angular-bundled `/media/*.woff2` font files with 404 from Spring Boot
+- **Severity:** P1
+- **Module:** frontend-ssr | frontend-config
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/server.ts`, `frontend/proxy.conf.json`
+- **Observed Behavior:** Playwright E2E failed with `Failed to load resource: the server responded with a status of 404 (Not Found)` for compiled `@fontsource-variable` `.woff2` assets emitted under `dist/homestay/browser/media/*.woff2`.
+- **Root Cause:** `server.ts` registered `app.use(['/api', '/media'], ...)` BEFORE `express.static(browserDistFolder)`, forwarding local `/media/*.woff2` browser assets to Spring Boot `:8080` instead of serving static dist files; `proxy.conf.json` had the same `/media` broad prefix.
+- **Regression Test Added:** Verified via `npx playwright test` (`guest-storefront.spec.ts` asserts `0` console 404 resource failures across `/` and `/stays/lonavala`) and live `playwright.live.config.ts` (`attachStrictMonitors`).
+- **Fix Summary:** Mounted `express.static(browserDistFolder)` ahead of the upstream proxy in `server.ts` and narrowed upstream proxy prefixes to `/api` and `/media/properties` in both `server.ts` and `proxy.conf.json`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build`, `npm test` `6/6 + 30/30`, `npx playwright test` `14/14`, `npx playwright test -c playwright.live.config.ts` `2/2`).
+
+### [ISS-054] Lazy-loading root `HomePageComponent` introduces SSR hydration input-reset race on `/`
+- **Severity:** P2
+- **Module:** frontend-config | frontend-guest
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/app.routes.ts`, `frontend/src/app/features/guest/home.page.ts`
+- **Observed Behavior:** Switching root route `""` (`HomePageComponent`) to `loadComponent` caused SSR HTML to render before the deferred `home-page` chunk finished hydrating, resetting user input typed immediately into `SearchPillComponent` back to `'Mukteshwar'` and emitting post-navigation `home-page` chunks during `guest-storefront.spec.ts`.
+- **Root Cause:** Root `/` was both server-rendered and deferred to an asynchronous lazy chunk instead of hydrating synchronously inside `main.js`.
+- **Regression Test Added:** `frontend/e2e/guest-storefront.spec.ts` (`renders SSR HTML with LodgingBusiness JSON-LD...` and `blocks unauthorized access to /owner, /ops, and /admin without downloading restricted lazy chunks`).
+- **Fix Summary:** Restored `HomePageComponent` as an eager route on `""` while keeping `/stays/:city`, `/villa/:slug`, `/checkout/:holdId`, `/bookings/:code`, `/owner/*`, `/ops/*`, and `/admin/*` lazy-loaded (`loadComponent` / `loadChildren`), and replaced switch-like filter branches in `HomePageComponent` with `EXPERIENCE_PATTERNS`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npx playwright test` `14/14` green, `npx playwright test -c playwright.live.config.ts` `2/2` green).
+
+### [ISS-055] Guest vertical-slice verification regressions (`WebhookEcoLedgerAndKycIT`, `guest.spec.ts`, `live-fullstack.spec.ts`)
+- **Severity:** P2
+- **Module:** booking | frontend-guest | e2e-live
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/test/java/com/homestay/booking/WebhookEcoLedgerAndKycIT.java`, `frontend/src/app/features/guest/guest.spec.ts`, `frontend/e2e-live/live-fullstack.spec.ts`
+- **Observed Behavior:**
+  1. `WebhookEcoLedgerAndKycIT:302` asserted `$.propertyCity = "Goa"` against a fixture created in `"Alibaug"`.
+  2. `guest.spec.ts` triggered an unhandled `NG04002` router rejection in the `dev-simulate-payment-btn` test because `provideRouter([])` had no `/bookings/:code` route or `Router.navigate` spy.
+  3. `live-fullstack.spec.ts` clicked `ops-mark-checkin-btn` before `POST .../verify` resolved, checked `naturalWidth` on below-the-fold `loading="lazy"` images on `390x844` mobile before scrolling them into view, and navigated from `/villa/:slug` to `/owner/dashboard` before `restoreSessionOnBoot()` (`POST /api/v1/auth/refresh`) settled (`net::ERR_ABORTED`).
+- **Root Cause:** Test fixture mismatch and unawaited async hydration/XHR/lazy-image timing in test assertions.
+- **Regression Test Added:** Updated `WebhookEcoLedgerAndKycIT.java`, `guest.spec.ts`, and `live-fullstack.spec.ts` directly covering `GET /api/v1/bookings/{code}`, `/invoice/pdf`, `HILLS10`, `dev-simulate-payment-btn`, KYC upload progress/list, and post-booking availability check.
+- **Fix Summary:** Aligned `WebhookEcoLedgerAndKycIT` assertion to `"Alibaug"`, spied `Router.navigate` in `guest.spec.ts`, awaited `POST .../verify` and `networkidle` in `live-fullstack.spec.ts`, and scrolled lazy images into view during `assertViewportAndImagesHealthy`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`mvnw clean verify` 10/10 ITs + JaCoCo >= 95%; `npm run lint`, `npm run build`, `npm test` 40/40, `npx playwright test` 14/14, `npx playwright test -c playwright.live.config.ts` 2/2).
+
+### [ISS-056] Uploading or promoting a new hero photo violates `uq_property_media_hero` (409) due to unflushed Hibernate UPDATE
+- **Severity:** P1
+- **Module:** catalog
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/java/com/homestay/catalog/service/AdminMediaService.java`, `backend/src/test/java/com/homestay/catalog/AdminCatalogSecurityAndCrudIT.java`
+- **Observed Behavior:** Uploading a replacement hero photo (`POST /api/v1/admin/properties/{id}/media?hero=true`) while an existing row has `is_hero = true` failed with `409` because Hibernate executed the new `INSERT (is_hero=true)` before flushing `clearHeroFlag()`'s `UPDATE (is_hero=false)`.
+- **Root Cause:** `AdminMediaService.clearHeroFlag` called `mediaRepository.save(media)` without flushing before subsequent `saveAndFlush(entity)` / `save(entity)`.
+- **Regression Test Added:** `AdminCatalogSecurityAndCrudIT` (uploads a second media item with `hero=true` and promotes an existing media item via `PUT /api/v1/admin/media/{id}` with `hero=true`).
+- **Fix Summary:** Updated `AdminMediaService.clearHeroFlag` to call `mediaRepository.flush()` whenever an existing hero flag is cleared.
+- **Re-Test Verification:** Passed on `2026-12-31` (`mvnw clean verify`: 10/10 ITs + `jacoco:check` >= 95% green; live replacement upload of all 5 Almora media files via Admin REST API).
+
+### [ISS-057] Home page experience chip strip clips first/last pills on desktop (`lg:justify-center` + `overflow-x-auto`) and leaks raw HTTP 502 string
+- **Severity:** P2
+- **Module:** frontend-guest | shared-models
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/guest/home.page.ts`, `frontend/libs/shared-models/src/lib/problem-detail.ts`
+- **Observed Behavior:** Screenshot of `/` showed `All Stays` clipped on the left (`ll Stays`) and `Group Getaways` clipped on the right (`Group Geta`) at desktop widths (`>= 1024px`) where the 9 pills slightly exceeded `max-w-6xl`, and transient `502 Bad Gateway` proxy responses displayed raw Angular HTTP strings instead of the human fallback copy.
+- **Root Cause:** Combining `overflow-x-auto` with `lg:justify-center` in a single-row flex container causes symmetric left/right overflow clipping; `parseProblemError` fell back to `err.message` when proxy returned non-JSON `502` responses.
+- **Regression Test Added:** `npm run lint`, `npm run build`, `npm test`, `npx playwright test`, and `npx playwright test -c playwright.live.config.ts` verified cleanly.
+- **Fix Summary:** Switched desktop chip bar to `lg:flex-wrap lg:justify-center lg:overflow-visible` (preserving mobile horizontal snap-scroll) and updated `parseProblemError` to prefer clean fallback copy on non-JSON `>= 502` responses.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm run build` `495.17 kB` zero warnings, `npm test` `40/40`, `npx playwright test` `14/14`, `npx playwright test -c playwright.live.config.ts` `2/2`).

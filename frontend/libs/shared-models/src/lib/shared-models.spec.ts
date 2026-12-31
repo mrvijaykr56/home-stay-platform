@@ -1,8 +1,16 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClient, HttpErrorResponse, HttpHeaders, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Router, provideRouter } from '@angular/router';
-import { API_BASE_URL_TOKEN, AUTH_LOGIN_ROUTE, AuthStateService, authInterceptor } from './auth.service';
+import { Router, UrlSegment, provideRouter } from '@angular/router';
+import {
+  API_BASE_URL_TOKEN,
+  AUTH_LOGIN_ROUTE,
+  AuthStateService,
+  authGuard,
+  authInterceptor,
+  defaultLandingRouteForRole,
+  roleGuard,
+} from './auth.service';
 import {
   addDaysLocal,
   diffDaysLocal,
@@ -13,7 +21,7 @@ import {
   roundInr,
   sumInr,
 } from './formatters';
-import { AuthResponse } from './models';
+import { AuthResponse, extractMountainMetadata } from './models';
 import { ToastService, parseProblemError } from './problem-detail';
 
 describe('AuthStateService, formatters & ProblemDetail', () => {
@@ -172,5 +180,76 @@ describe('AuthStateService, formatters & ProblemDetail', () => {
     expect(toast.toasts().length).toBe(1);
     toast.dismiss(id);
     expect(toast.toasts().length).toBe(0);
+  });
+
+  it('enforces authGuard and roleGuard for unauthenticated, wrong-role, and allowed sessions', () => {
+    const auth = TestBed.inject(AuthStateService);
+    const router = TestBed.inject(Router);
+    let clearedHookCalled = false;
+    auth.onSessionCleared(() => {
+      clearedHookCalled = true;
+    });
+
+    const segments = [new UrlSegment('owner', {}), new UrlSegment('dashboard', {})];
+    const unauthResult = TestBed.runInInjectionContext(() => authGuard({ path: 'owner' }, segments));
+    expect(router.serializeUrl(unauthResult as ReturnType<Router['createUrlTree']>)).toBe(
+      '/login?returnUrl=%2Fowner%2Fdashboard',
+    );
+
+    auth.setSession({
+      accessToken: 'guest-jwt',
+      user: { id: 'g-1', fullName: 'Guest', email: null, phone: '+919800000099', role: 'GUEST' },
+    });
+    const wrongRoleResult = TestBed.runInInjectionContext(() =>
+      roleGuard(['OWNER', 'ADMIN'])({ path: 'owner' }, segments),
+    );
+    expect(router.serializeUrl(wrongRoleResult as ReturnType<Router['createUrlTree']>)).toBe(
+      '/unauthorized',
+    );
+
+    auth.setSession({
+      accessToken: 'owner-jwt',
+      user: { id: 'o-1', fullName: 'Owner', email: 'o@t.in', phone: null, role: 'OWNER' },
+    });
+    const allowedResult = TestBed.runInInjectionContext(() =>
+      roleGuard(['OWNER', 'ADMIN'])({ path: 'owner' }, segments),
+    );
+    expect(allowedResult).toBe(true);
+
+    expect(defaultLandingRouteForRole('ADMIN')).toBe('/admin');
+    expect(defaultLandingRouteForRole('OWNER')).toBe('/owner');
+    expect(defaultLandingRouteForRole('CARETAKER')).toBe('/ops');
+    expect(defaultLandingRouteForRole('GUEST', '/checkout/new?unitId=u1')).toBe('/checkout/new?unitId=u1');
+    expect(defaultLandingRouteForRole('GUEST', '/admin/properties')).toBe('/');
+
+    auth.clearSession();
+    expect(clearedHookCalled).toBe(true);
+  });
+
+  it('extracts structured Uttarakhand mountain metadata with graceful fallbacks', () => {
+    const rich = extractMountainMetadata({
+      amenities: ['Nanda Devi Snow-Peak View', 'High-Speed Fiber Wi-Fi'],
+      policies: {
+        altitudeFt: 7200,
+        nearestHubDrive: '2h 15m from Kathgodam Railway Station (54 km)',
+        roadAccess: 'Paved mountain road; sedan & SUV access',
+        heatingType: 'Suspended oak hearth + underfloor heating',
+        powerBackup: '10 kVA solar + DG backup',
+        networkStrength: '150 Mbps Airtel Fiber',
+        regionGroup: 'Kumaon',
+      },
+    });
+    expect(rich.altitudeFormatted).toBe('7,200 ft');
+    expect(rich.regionGroup).toBe('Kumaon');
+    expect(rich.nearestHubDrive).toContain('Kathgodam');
+
+    const fallback = extractMountainMetadata({
+      amenities: ['Power Backup', 'Wood-Burning Fireplace'],
+      policies: { mountainAccessNote: 'Private gated drive', heatingNote: 'Firewood supplied' },
+    });
+    expect(fallback.altitudeFt).toBeNull();
+    expect(fallback.roadAccess).toBe('Private gated drive');
+    expect(fallback.heatingType).toBe('Firewood supplied');
+    expect(fallback.powerBackup).toBe('Power Backup');
   });
 });

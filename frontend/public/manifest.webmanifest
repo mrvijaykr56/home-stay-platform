@@ -1,0 +1,21 @@
+{
+  "name": "Haven & Hearth — Homestay Platform",
+  "short_name": "Haven & Hearth",
+  "theme_color": "#1e293b",
+  "background_color": "#fafaf9",
+  "display": "standalone",
+  "scope": "/",
+  "start_url": "/ops/today",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

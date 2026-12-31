@@ -36,6 +36,34 @@ export interface PasswordLoginRequest {
   password: string;
 }
 
+export interface PropertyPoliciesMetadata {
+  altitudeFt?: number;
+  nearestHubDrive?: string;
+  roadAccess?: string;
+  heatingType?: string;
+  powerBackup?: string;
+  networkStrength?: string;
+  regionGroup?: string;
+  checkInTime?: string;
+  checkOutTime?: string;
+  quietHours?: string;
+  petsPolicy?: string;
+  smokingPolicy?: string;
+  cancellationPolicy?: string;
+  [key: string]: unknown;
+}
+
+export interface MountainMetadata {
+  altitudeFt: number | null;
+  altitudeFormatted: string | null;
+  nearestHubDrive: string | null;
+  roadAccess: string | null;
+  heatingType: string | null;
+  powerBackup: string | null;
+  networkStrength: string | null;
+  regionGroup: string | null;
+}
+
 export interface PropertyDto {
   id: string;
   ownerId: string;
@@ -51,7 +79,7 @@ export interface PropertyDto {
   commissionPct: number;
   securityDepositDefault: number;
   amenities: string[];
-  policies: Record<string, unknown>;
+  policies: PropertyPoliciesMetadata;
   published: boolean;
   createdAt: string;
 }
@@ -70,7 +98,7 @@ export interface PropertyUpsertRequest {
   commissionPct: number;
   securityDepositDefault: number;
   amenities: string[];
-  policies: Record<string, unknown>;
+  policies: PropertyPoliciesMetadata;
 }
 
 export interface UnitDto {
@@ -211,8 +239,9 @@ export interface PublicPropertyDto {
   longitude: number | null;
   securityDepositDefault: number;
   amenities: string[];
-  policies: Record<string, unknown>;
+  policies: PropertyPoliciesMetadata;
   heroImageUrl: string | null;
+  previewMediaUrls?: string[];
   bedroomCount: number;
   maxGuests: number;
   startingNightlyPrice: number | null;
@@ -335,6 +364,45 @@ export interface BookingStatusResponse {
   razorpayOrderId: string;
   expiresAt: string | null;
   invoiceNumber: string | null;
+}
+
+export interface BookingDetailResponse {
+  bookingCode: string;
+  status: BookingStatus;
+  source: BookingSource;
+  propertyId: string;
+  propertyName: string | null;
+  propertySlug: string | null;
+  propertyCity: string | null;
+  propertyAddress: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  unitId: string;
+  unitName: string | null;
+  checkIn: string;
+  checkOut: string;
+  adults: number;
+  children: number;
+  pets: number;
+  baseTariff: number;
+  extraGuestTotal: number;
+  mealTotal: number;
+  discountAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  igstAmount: number;
+  gstAmount: number;
+  securityDeposit: number;
+  totalPayable: number;
+  razorpayOrderId: string;
+  expiresAt: string | null;
+  invoiceNumber: string | null;
+}
+
+export interface SimulatePaymentResponse {
+  bookingCode: string;
+  status: BookingStatus;
+  paymentId: string;
 }
 
 export interface GuestKycResponse {
@@ -643,3 +711,37 @@ export interface ProblemDetailDto {
 }
 
 export type ApiErrorResponse = ProblemDetailDto;
+
+function cleanText(val: unknown): string | null {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function extractMountainMetadata(
+  property: { policies?: PropertyPoliciesMetadata | null; amenities?: string[] | null } | null | undefined,
+): MountainMetadata {
+  const policies = (property?.policies ?? {}) as Record<string, unknown>;
+  const amenities = property?.amenities ?? [];
+  const rawAltitude = Number(policies['altitudeFt']);
+  const altitudeFt = Number.isFinite(rawAltitude) && rawAltitude > 0 ? Math.round(rawAltitude) : null;
+
+  const powerFromAmenities =
+    amenities.find((a) => /power|backup|dg|inverter/i.test(a)) ?? null;
+  const networkFromAmenities =
+    amenities.find((a) => /wi-fi|wifi|fiber/i.test(a)) ?? null;
+  const heatingFromAmenities =
+    amenities.find((a) => /fireplace|hearth|stove|heating/i.test(a)) ?? null;
+
+  return {
+    altitudeFt,
+    altitudeFormatted: altitudeFt !== null ? `${altitudeFt.toLocaleString('en-IN')} ft` : null,
+    nearestHubDrive: cleanText(policies['nearestHubDrive']),
+    roadAccess: cleanText(policies['roadAccess']) ?? cleanText(policies['mountainAccessNote']),
+    heatingType:
+      cleanText(policies['heatingType']) ?? cleanText(policies['heatingNote']) ?? heatingFromAmenities,
+    powerBackup: cleanText(policies['powerBackup']) ?? powerFromAmenities,
+    networkStrength: cleanText(policies['networkStrength']) ?? networkFromAmenities,
+    regionGroup: cleanText(policies['regionGroup']),
+  };
+}

@@ -7,7 +7,7 @@
 
 ## 2. Architecture & Tech Stack
 - **Backend (`backend/`):** Spring Boot 4.2, Java 21+, Modular Monolith (`catalog`, `pricing`, `booking`, `finance`, `ops`, `notification`).
-- **Frontend (`frontend/`):** Angular 21/22 (SSR for Guest Storefront `www`; SPA/PWA for `owner`, `ops`, `admin`), Tailwind CSS / Angular Material.
+- **Frontend (`frontend/`):** Angular 21/22 single unified application on port `4200` (`/` SSR Guest Storefront; lazy-loaded client-rendered `/owner/*`, `/ops/*`, `/admin/*` portals + Caretaker PWA), Tailwind CSS / Angular Material.
 - **Data & Infra:** PostgreSQL 16/17 (Flyway migrations only), Redis 7+ (distributed locks, OTPs, caching, rate limiting), RabbitMQ (async notifications/PDFs via Transactional Outbox), Cloudflare R2 (public villa media bucket + private KYC bucket).
 
 ## 3. Non-Negotiable Engineering Invariants

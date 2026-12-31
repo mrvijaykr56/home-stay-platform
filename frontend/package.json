@@ -3,13 +3,13 @@
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
-    "start": "ng serve",
-    "lint": "eslint --no-error-on-unmatched-pattern \"libs/**/*.ts\" \"projects/**/*.ts\" \"libs/**/*.html\" \"projects/**/*.html\"",
-    "build": "ng build shared-models && ng build www && ng build admin && ng build owner && ng build ops",
+    "start": "ng serve --port 4200 --proxy-config proxy.conf.json",
+    "lint": "eslint --no-error-on-unmatched-pattern \"src/**/*.ts\" \"libs/**/*.ts\" \"src/**/*.html\" \"libs/**/*.html\" \"e2e/**/*.ts\" \"e2e-live/**/*.ts\"",
+    "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "node scripts/run-tests.mjs",
+    "test": "ng test shared-models --watch=false && ng test homestay --watch=false",
     "e2e": "playwright test",
-    "serve:ssr:www": "node dist/www/server/server.mjs"
+    "serve:ssr": "node dist/homestay/server/server.mjs"
   },
   "private": true,
   "packageManager": "npm@11.11.0",
@@ -25,6 +25,8 @@
     "@angular/router": "^21.2.0",
     "@angular/service-worker": "^21.2.28",
     "@angular/ssr": "^21.2.34",
+    "@fontsource-variable/cormorant-garamond": "^6.0.2",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.2",
     "express": "^5.1.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

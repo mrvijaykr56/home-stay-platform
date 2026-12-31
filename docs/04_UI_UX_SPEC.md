@@ -17,7 +17,7 @@
   - **Left:** Primary guest details, special requests, mandatory Government ID check-in notice, countdown timer showing remaining hold time.
   - **Right:** Locked itemized price card (Base Tariff, Extra Guests, Meals, Discount, GST breakdown, Refundable Security Deposit, Total Payable) + **Pay Now** button.
 
-### Homeowner Calendar (`/calendar`)
+### Homeowner Calendar (`/owner/calendar`)
 - Color-coded monthly grid:
   - **Green:** Confirmed `DIRECT` booking
   - **Blue:** Confirmed `WHATSAPP` / `OTA` booking
@@ -30,7 +30,7 @@
 - **Empty Search State:** Clear message (*"No villas available for these exact dates"*) + quick-action chips for **Flexible Dates (+/- 2 days)** and **Ask WhatsApp Concierge**.
 - **Double-Click Prevention:** Disable **Proceed to Pay** immediately on click, show spinner, and send a single `Idempotency-Key`.
 - **Hold Expiry Modal:** If the 10-minute timer hits `00:00` before Razorpay opens, display *"Your 10-minute hold expired"* with a 1-click **Re-check Availability** CTA.
-- **Offline Caretaker Banner:** In `ops`, show a subtle amber status bar when offline and queue checkout/KYC photo uploads for automatic background sync.
+- **Offline Caretaker Banner:** In `/ops`, show a subtle amber status bar when offline and queue checkout/KYC photo uploads for automatic background sync.
 
 ## 4.4 Deterministic Test Hooks (`data-testid`)
 All primary interactive controls must include stable `data-testid` attributes (e.g., `search-city-input`, `search-submit-btn`, `unit-option-entire-villa`, `unit-option-room-{id}`, `meal-plan-toggle`, `coupon-apply-btn`, `proceed-to-pay-btn`, `whatsapp-concierge-btn`, `owner-block-submit-btn`) for Playwright E2E automation.

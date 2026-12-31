@@ -5,7 +5,7 @@ Lock Flyway schema migrations and shared TypeScript DTOs in `main` first, then b
 
 ### Sprint 1 (Weeks 1–2): Foundation, Schema & Catalog
 - **Backend Worktree:** `infra/docker-compose.yml` (PostgreSQL 16, Redis 7, RabbitMQ), Spring Boot 4.2 modular monolith skeleton, Flyway `V1__init_schema.sql` (all 16 audited tables), JWT + Mobile OTP Auth (with Redis rate limiting), Admin CRUD for Properties, Parent/Child Units, Meal Plans, Coupons, and Public R2 Media.
-- **Frontend Worktree:** Angular 21/22 monorepo (`www` SSR, `admin`, `owner`, `ops`, `libs/shared-models`), Tailwind/Material design tokens, Admin Property Onboarding UI.
+- **Frontend Worktree:** Unified Angular 21/22 application on `http://localhost:4200` (Hybrid SSR Guest Storefront, lazy-loaded `/owner/*`, `/ops/*`, `/admin/*` portals, `libs/shared-models`, same-origin `proxy.conf.json`), Tailwind/Material design tokens, Admin Property Onboarding UI.
 
 ### Sprint 2 (Weeks 3–4): Search, Pricing Engine & SSR Storefront
 - **Backend Worktree:** Leaf-Unit availability search query, Pricing Engine (weekday/weekend/`pricing_overrides`/extra guests/`meal_plans`/`coupons`), dynamic `tax_rules` quote API.

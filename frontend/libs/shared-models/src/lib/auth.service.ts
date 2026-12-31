@@ -6,7 +6,16 @@ import {
   HttpInterceptorFn,
 } from '@angular/common/http';
 import { InjectionToken, Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  CanMatchFn,
+  GuardResult,
+  Route,
+  Router,
+  RouterStateSnapshot,
+  UrlSegment,
+} from '@angular/router';
 import {
   Observable,
   catchError,
@@ -28,20 +37,20 @@ import {
   UserSummaryDto,
 } from './models';
 
-export const API_BASE_URL = 'http://localhost:8080';
+export const API_BASE_URL = '';
 const SESSION_HINT_KEY = 'homestay_session_active';
 
 export const API_BASE_URL_TOKEN = new InjectionToken<string>('API_BASE_URL_TOKEN', {
   providedIn: 'root',
   factory: () => {
     const g = globalThis as { __HOMESTAY_API_BASE_URL__?: string };
-    return g.__HOMESTAY_API_BASE_URL__ || API_BASE_URL;
+    return g.__HOMESTAY_API_BASE_URL__ ?? API_BASE_URL;
   },
 });
 
 export const AUTH_LOGIN_ROUTE = new InjectionToken<string | null>('AUTH_LOGIN_ROUTE', {
   providedIn: 'root',
-  factory: () => null,
+  factory: () => '/login',
 });
 
 export const AUTH_REFRESH_RETRIED = new HttpContextToken<boolean>(() => false);
@@ -54,12 +63,18 @@ export class AuthStateService {
 
   private readonly _accessToken = signal<string | null>(null);
   private readonly _user = signal<UserSummaryDto | null>(null);
+  private readonly sessionClearListeners = new Set<() => void>();
   private refreshInFlight$: Observable<AuthResponse> | null = null;
 
   readonly accessToken = this._accessToken.asReadonly();
   readonly user = this._user.asReadonly();
   readonly isAuthenticated = computed(() => this._accessToken() !== null && this._user() !== null);
   readonly isBrowser = isPlatformBrowser(this.platformId);
+
+  onSessionCleared(listener: () => void): () => void {
+    this.sessionClearListeners.add(listener);
+    return () => this.sessionClearListeners.delete(listener);
+  }
 
   hasSessionHint(): boolean {
     if (!this.isBrowser) {
@@ -133,6 +148,13 @@ export class AuthStateService {
     this._accessToken.set(null);
     this._user.set(null);
     this.writeSessionHint(false);
+    for (const listener of this.sessionClearListeners) {
+      try {
+        listener();
+      } catch {
+        // Ignore cleanup hook errors
+      }
+    }
   }
 
   private writeSessionHint(active: boolean): void {
@@ -193,7 +215,11 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
           ),
           catchError((refreshErr) => {
             if (loginRoute && !router.url.startsWith(loginRoute)) {
-              void router.navigateByUrl(loginRoute);
+              const target =
+                router.url && router.url !== '/' && !router.url.startsWith('/unauthorized')
+                  ? `${loginRoute}?returnUrl=${encodeURIComponent(router.url)}`
+                  : loginRoute;
+              void router.navigateByUrl(target);
             }
             return throwError(() => refreshErr);
           }),
@@ -204,23 +230,107 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   );
 };
 
-export function roleGuard(allowedRoles: UserRole[], loginRoute = '/login'): CanActivateFn {
-  return () => {
+function resolveAttemptedUrl(
+  router: Router,
+  target: UrlSegment[] | RouterStateSnapshot,
+): string {
+  if (!Array.isArray(target)) {
+    return target.url || '/';
+  }
+  const navUrl = router.currentNavigation()?.extractedUrl?.toString();
+  if (navUrl) {
+    return navUrl;
+  }
+  const path = target.map((s) => s.path).filter(Boolean).join('/');
+  return path ? `/${path}` : '/';
+}
+
+function loginRedirectTree(router: Router, loginRoute: string, returnUrl: string) {
+  return returnUrl && returnUrl !== '/' && !returnUrl.startsWith(loginRoute)
+    ? router.createUrlTree([loginRoute], { queryParams: { returnUrl } })
+    : router.createUrlTree([loginRoute]);
+}
+
+export function defaultLandingRouteForRole(role: UserRole, returnUrl?: string | null): string {
+  const safeReturnUrl =
+    returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') && !returnUrl.startsWith('/login')
+      ? returnUrl
+      : null;
+  if (safeReturnUrl) {
+    if (role === 'GUEST' && (safeReturnUrl.startsWith('/owner') || safeReturnUrl.startsWith('/ops') || safeReturnUrl.startsWith('/admin'))) {
+      return '/';
+    }
+    if (role === 'OWNER' && (safeReturnUrl.startsWith('/ops') || safeReturnUrl.startsWith('/admin'))) {
+      return '/owner';
+    }
+    if (role === 'CARETAKER' && (safeReturnUrl.startsWith('/owner') || safeReturnUrl.startsWith('/admin'))) {
+      return '/ops';
+    }
+    return safeReturnUrl;
+  }
+  switch (role) {
+    case 'ADMIN':
+      return '/admin';
+    case 'OWNER':
+      return '/owner';
+    case 'CARETAKER':
+      return '/ops';
+    default:
+      return '/';
+  }
+}
+
+export const authGuard: CanMatchFn & CanActivateFn = (
+  _route: Route | ActivatedRouteSnapshot,
+  target: UrlSegment[] | RouterStateSnapshot,
+): GuardResult | Observable<GuardResult> => {
+  const auth = inject(AuthStateService);
+  const router = inject(Router);
+  if (!auth.isBrowser) {
+    return false;
+  }
+  const attemptedUrl = resolveAttemptedUrl(router, target);
+  if (auth.isAuthenticated()) {
+    return true;
+  }
+  if (!auth.hasSessionHint()) {
+    return loginRedirectTree(router, '/login', attemptedUrl);
+  }
+  return auth.ensureRefreshed().pipe(
+    map(() => true),
+    catchError(() => of(loginRedirectTree(router, '/login', attemptedUrl))),
+  );
+};
+
+export function roleGuard(
+  allowedRoles: UserRole[],
+  loginRoute = '/login',
+  unauthorizedRoute = '/unauthorized',
+): CanMatchFn & CanActivateFn {
+  return (
+    _route: Route | ActivatedRouteSnapshot,
+    target: UrlSegment[] | RouterStateSnapshot,
+  ): GuardResult | Observable<GuardResult> => {
     const auth = inject(AuthStateService);
     const router = inject(Router);
     if (!auth.isBrowser) {
       return false;
     }
+    const attemptedUrl = resolveAttemptedUrl(router, target);
     const existing = auth.user();
     if (existing && auth.isAuthenticated()) {
-      return allowedRoles.includes(existing.role) ? true : router.createUrlTree([loginRoute]);
+      return allowedRoles.includes(existing.role)
+        ? true
+        : router.createUrlTree([unauthorizedRoute]);
     }
     if (!auth.hasSessionHint()) {
-      return router.createUrlTree([loginRoute]);
+      return loginRedirectTree(router, loginRoute, attemptedUrl);
     }
     return auth.ensureRefreshed().pipe(
-      map((res) => (allowedRoles.includes(res.user.role) ? true : router.createUrlTree([loginRoute]))),
-      catchError(() => of(router.createUrlTree([loginRoute]))),
+      map((res) =>
+        allowedRoles.includes(res.user.role) ? true : router.createUrlTree([unauthorizedRoute]),
+      ),
+      catchError(() => of(loginRedirectTree(router, loginRoute, attemptedUrl))),
     );
   };
 }

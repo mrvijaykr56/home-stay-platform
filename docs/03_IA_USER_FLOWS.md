@@ -1,31 +1,31 @@
 # Document 3: Information Architecture (IA) & Critical User Flows
 
-## 3.1 Four-Surface Sitemap
+## 3.1 Unified Application Sitemap (`http://localhost:4200`)
 
-### 1. Guest Storefront (`www.yourdomain.com` — Angular SSR)
-- `/` Home: Hero search bar, curated destinations, trending villas, trust badges, WhatsApp Concierge.
-- `/stays/{city}` Destination SEO Page: Filter sidebar/sheet, map toggle, villa cards with computed stay totals.
-- `/villa/{slug}` Property Detail Page (PDP): 5-photo bento gallery, amenities, Entire Villa vs. Room toggle, `meal_plans` selector, coupon input, sticky booking widget, Google Maps embed, house rules.
-- `/checkout/{holdId}` Guest contact form, itemized GST & deposit summary, Razorpay checkout trigger.
-- `/bookings/{code}` Payment status confirmation (with webhook polling), sequential GST invoice PDF download, Pre-arrival KYC ID upload.
+### 1. Public Guest Storefront & Shared Auth (SSR on SEO routes; CSR on interactive checkout/auth)
+- `/` Home (SSR): Hero search bar, curated destinations, trending villas, trust badges, WhatsApp Concierge.
+- `/stays/{city}` Destination SEO Page (SSR): Filter sidebar/sheet, villa cards with computed stay totals.
+- `/villa/{slug}` Property Detail Page (PDP, SSR): 5-photo bento gallery, amenities, Entire Villa vs. Room toggle, `meal_plans` selector, coupon input, sticky booking widget, house rules.
+- `/checkout/{holdId}` (CSR): Guest OTP sign-in, itemized GST & deposit summary, Razorpay checkout trigger.
+- `/bookings/{code}` (CSR): Payment status confirmation (with webhook polling), sequential GST invoice PDF download, Pre-arrival KYC ID upload.
+- `/login` (CSR): Unified Mobile OTP + Email/Password login with smart role routing (`ADMIN` -> `/admin`, `OWNER` -> `/owner`, `CARETAKER` -> `/ops`, `GUEST` -> `returnUrl` or `/`).
+- `/unauthorized` (CSR): 403 Forbidden page when accessing a portal above current account permissions.
 
-### 2. Homeowner Portal (`owner.yourdomain.com` — Angular SPA)
-- `/login` Email/Password (+ optional 2FA).
-- `/dashboard` Live occupancy %, MTD/YTD revenue, upcoming check-ins.
-- `/calendar` Interactive color-coded monthly grid + "Block Personal Dates" modal.
-- `/payouts` Monthly immutable ledger breakdown + downloadable CSV/PDF statement.
+### 2. Homeowner Portal (`/owner/*` — Lazy-Loaded Client Portal)
+- `/owner/dashboard` Live occupancy %, MTD/YTD revenue, upcoming check-ins.
+- `/owner/calendar` Interactive color-coded monthly grid + "Block Personal Dates" drawer.
+- `/owner/payouts` Monthly immutable ledger breakdown + downloadable CSV/PDF statement.
 
-### 3. Caretaker PWA (`ops.yourdomain.com` — Mobile-First Angular PWA)
-- `/login` Passwordless Mobile OTP login.
-- `/today` Offline-cached daily roster: Arrivals, Departures, Meal headcounts (Veg/Non-Veg/Jain/Kids).
-- `/checkin/{bookingCode}` Inspect pre-signed KYC IDs, collect missing IDs, mark `CHECKED_IN`.
-- `/checkout/{bookingCode}` Room/pool turnover checklist, damage report + queued photo upload, mark `COMPLETED`.
+### 3. Caretaker PWA (`/ops/*` — Lazy-Loaded Mobile-First PWA)
+- `/ops/today` Offline-cached daily roster (`/api/v1/ops/today` via `ngsw-config.json`): Arrivals, Departures, Meal headcounts (Veg/Non-Veg/Jain/Kids).
+- `/ops/checkin/{bookingCode}` Inspect pre-signed KYC IDs, collect missing IDs, mark `CHECKED_IN`.
+- `/ops/checkout/{bookingCode}` Room/pool turnover checklist, damage report + queued photo upload, mark `COMPLETED`.
 
-### 4. Super Admin Console (`admin.yourdomain.com` — Angular SPA)
-- `/properties` Onboarding wizard, Parent/Child `units`, `property_media` uploader (R2), `meal_plans`, `coupons`.
-- `/pricing` Weekday/weekend base rates, `pricing_overrides` (festivals/long weekends), `tax_rules`.
-- `/bookings` Unified calendar grid, Manual WhatsApp Booking + Razorpay Payment Link creator, Cancellation/Refund workflow.
-- `/finance` Immutable `payout_ledger`, settlement marking, sequential `invoices`, monthly GSTR-8 export.
+### 4. Super Admin Console (`/admin/*` — Lazy-Loaded Client Console)
+- `/admin/properties` Onboarding wizard, Parent/Child `units`, `property_media` uploader (R2), `meal_plans`, `coupons`.
+- `/admin/pricing` Weekday/weekend unit rates overview, `pricing_overrides` (festivals/long weekends), `tax_rules`.
+- `/admin/bookings` Unified reservations table, Manual WhatsApp Booking + Razorpay Payment Link creator, Cancellation/Refund workflow.
+- `/admin/finance` Immutable `payout_ledger`, settlement marking, sequential `invoices`, monthly GSTR-8 export.
 
 ## 3.2 Critical Flow: Zero-Double-Booking Checkout & Transactional Outbox
 1. Guest clicks **Proceed to Pay** → frontend disables button and sends `POST /api/v1/bookings/hold` with a client-generated `Idempotency-Key`.

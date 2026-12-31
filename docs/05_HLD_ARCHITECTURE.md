@@ -1,14 +1,14 @@
 # Document 5: System Architecture & High-Level Design (HLD)
 
 ## 5.1 Architectural Pattern
-**Modular Monolith Backend + 4-Surface SSR/PWA Frontend.** Keeping catalog, pricing, inventory locks, GST invoicing, and payout ledgers within a single PostgreSQL ACID transactional boundary eliminates distributed consistency bugs in Phase 1 while maintaining clean module interfaces for future extraction.
+**Modular Monolith Backend + Unified Hybrid SSR/CSR Angular Frontend (`localhost:4200`).** Keeping catalog, pricing, inventory locks, GST invoicing, and payout ledgers within a single PostgreSQL ACID transactional boundary eliminates distributed consistency bugs in Phase 1 while maintaining clean module interfaces for future extraction. On the frontend, a single Angular 21 app renders public SEO pages (`/` , `/stays/:city`, `/villa/:slug`) with SSR and lazy-loads isolated client portals (`/owner/*`, `/ops/*`, `/admin/*`) behind `canMatch` + `canActivate` role guards.
 
 ## 5.2 Technology Stack
 
 | Layer | Technology | Rationale |
 | :--- | :--- | :--- |
-| **Guest Storefront (SEO)** | Angular 21/22 (SSR) + Tailwind CSS | Fast crawlable HTML for destination/villa SEO, `LodgingBusiness` JSON-LD, zoneless mobile performance. |
-| **Portals (`owner`, `ops`, `admin`)** | Angular 21/22 (SPA / PWA) + Angular Material | Shared TypeScript DTOs, offline Service Worker caching for Caretakers in low-network hill stations. |
+| **Guest Storefront (SEO)** | Angular 21/22 (`RenderMode.Server`) + Tailwind CSS | Fast crawlable HTML for destination/villa SEO, `LodgingBusiness` JSON-LD, Material-free initial bundle. |
+| **Portals (`/owner`, `/ops`, `/admin`)** | Lazy-loaded Angular Routes (`RenderMode.Client`) + Angular Material + Service Worker | Separate chunks gated by `authGuard` + `roleGuard`; offline `/api/v1/ops/today` caching for Caretakers in low-network hill stations. |
 | **Core Backend (PMS)** | Spring Boot 4.2 (Java 21+) | Mature `@Transactional` guarantees, Spring Security RBAC, native OpenTelemetry, strong typing (`BigDecimal`). |
 | **Primary Database** | PostgreSQL 16/17 + Flyway | `EXCLUDE USING gist` prevents overlapping stays at DB level; `JSONB` for amenities/policies; transactional outbox. |
 | **Cache, Locks & Rate Limit** | Redis 7+ | Distributed checkout locks, OTP TTLs, OTP rate limits, hot availability search cache. |
