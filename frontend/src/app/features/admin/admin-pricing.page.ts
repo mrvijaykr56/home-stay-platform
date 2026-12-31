@@ -22,37 +22,38 @@ import { AdminApiService } from './admin-api.service';
   selector: 'app-admin-pricing',
   imports: [FormsModule, MatButtonModule, MatCardModule, MatFormFieldModule, MatInputModule, InrCurrencyPipe],
   template: `
-    <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-      <div>
-        <h1 class="text-2xl font-semibold text-slate-900">Pricing Overrides &amp; Dynamic GST Rules</h1>
-        <p class="text-sm text-slate-600">
+    <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
+      <div class="border-b border-[#E7E0D6] pb-5">
+        <p class="eyebrow-luxury text-[#B4653E]">Revenue &amp; Compliance</p>
+        <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Pricing Overrides &amp; Dynamic GST Rules</h1>
+        <p class="mt-1 text-sm text-[#57534E]">
           Configure seasonal/festival rate overrides and database-driven Indian GST slabs.
         </p>
       </div>
 
       @if (statusMessage()) {
-        <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 px-4 py-3 text-sm text-[#15803D]">
           {{ statusMessage() }}
         </div>
       }
       @if (errorMessage()) {
-        <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700" role="alert">
+        <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 px-4 py-3 text-sm text-[#B91C1C]" role="alert">
           {{ errorMessage() }}
         </div>
       }
 
       @if (loading()) {
         <div class="grid gap-6 lg:grid-cols-2">
-          <div class="h-72 animate-pulse rounded-xl bg-slate-200"></div>
-          <div class="h-72 animate-pulse rounded-xl bg-slate-200"></div>
+          <div class="h-72 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
+          <div class="h-72 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
         </div>
       } @else {
         <div class="grid gap-6 lg:grid-cols-2">
-          <mat-card class="min-w-0 p-5">
-            <h2 class="text-lg font-medium text-slate-900">Seasonal Pricing Overrides</h2>
+          <mat-card class="luxury-card min-w-0 p-5 sm:p-6">
+            <h2 class="font-display text-2xl font-semibold text-[#1C1917]">Seasonal Pricing Overrides</h2>
             <div class="mt-4 grid gap-3 sm:grid-cols-2">
               <div>
-                <label for="pricing-prop-select" class="block text-[11px] font-semibold uppercase text-slate-500">
+                <label for="pricing-prop-select" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
                   Property
                 </label>
                 <select
@@ -60,7 +61,7 @@ import { AdminApiService } from './admin-api.service';
                   [(ngModel)]="selectedPropertyId"
                   (ngModelChange)="loadUnits($event)"
                   data-testid="pricing-property-select"
-                  class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                  class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm"
                 >
                   @for (p of properties(); track p.id) {
                     <option [value]="p.id">{{ p.name }}</option>
@@ -68,7 +69,7 @@ import { AdminApiService } from './admin-api.service';
                 </select>
               </div>
               <div>
-                <label for="override-unit-select" class="block text-[11px] font-semibold uppercase text-slate-500">
+                <label for="override-unit-select" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
                   Target Unit
                 </label>
                 <select
@@ -77,7 +78,7 @@ import { AdminApiService } from './admin-api.service';
                   (ngModelChange)="loadOverrides()"
                   name="overrideUnitId"
                   data-testid="override-unit-select"
-                  class="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+                  class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm"
                 >
                   @for (u of units(); track u.id) {
                     <option [value]="u.id">{{ u.name }} ({{ u.unitType }})</option>
@@ -86,42 +87,42 @@ import { AdminApiService } from './admin-api.service';
               </div>
             </div>
 
-            <form (ngSubmit)="createOverride()" class="mt-4 grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+            <form (ngSubmit)="createOverride()" class="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
               <div>
-                <label for="ov-start" class="block font-semibold uppercase text-slate-500">Start Date</label>
+                <label for="ov-start" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Start Date</label>
                 <input
                   id="ov-start"
                   type="date"
                   [(ngModel)]="overrideForm.startDate"
                   name="ovStart"
                   required
-                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label for="ov-end" class="block font-semibold uppercase text-slate-500">End Date (Excl.)</label>
+                <label for="ov-end" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">End Date (Excl.)</label>
                 <input
                   id="ov-end"
                   type="date"
                   [(ngModel)]="overrideForm.endDate"
                   name="ovEnd"
                   required
-                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label for="ov-price" class="block font-semibold uppercase text-slate-500">Nightly Price (₹)</label>
+                <label for="ov-price" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Nightly Price (₹)</label>
                 <input
                   id="ov-price"
                   type="number"
                   [(ngModel)]="overrideForm.nightlyPrice"
                   name="ovPrice"
                   required
-                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label for="ov-min" class="block font-semibold uppercase text-slate-500">Min Nights</label>
+                <label for="ov-min" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Min Nights</label>
                 <input
                   id="ov-min"
                   type="number"
@@ -129,18 +130,18 @@ import { AdminApiService } from './admin-api.service';
                   [(ngModel)]="overrideForm.minNights"
                   name="ovMin"
                   required
-                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
                 />
               </div>
               <div class="sm:col-span-2">
-                <label for="ov-label" class="block font-semibold uppercase text-slate-500">Season Label</label>
+                <label for="ov-label" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Season Label</label>
                 <input
                   id="ov-label"
                   type="text"
                   [(ngModel)]="overrideForm.label"
                   name="ovLabel"
                   placeholder="Diwali / New Year Peak"
-                  class="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                  class="luxury-input mt-1 w-full px-3 py-2 text-sm"
                 />
               </div>
               <button
@@ -149,34 +150,34 @@ import { AdminApiService } from './admin-api.service';
                 type="submit"
                 [disabled]="!selectedOverrideUnitId || saving()"
                 data-testid="override-submit-btn"
-                class="sm:col-span-2"
+                class="!rounded-full sm:col-span-2"
               >
                 Add Pricing Override
               </button>
             </form>
 
-            <div class="mt-4 space-y-1.5 text-xs">
+            <div class="mt-4 space-y-2 text-xs">
               @for (ov of pricingOverrides(); track ov.id) {
-                <div class="flex items-center justify-between gap-2 rounded border border-slate-200 px-2.5 py-1.5">
-                  <span>
-                    {{ ov.startDate }} → {{ ov.endDate }} · {{ ov.nightlyPrice | inr }} (min {{ ov.minNights }}n) ·
+                <div class="flex items-center justify-between gap-2 rounded border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2">
+                  <span class="tabular-nums text-[#1C1917]">
+                    {{ ov.startDate }} → {{ ov.endDate }} · <strong>{{ ov.nightlyPrice | inr }}</strong> (min {{ ov.minNights }}n) ·
                     {{ ov.label || 'Override' }}
                   </span>
-                  <button mat-stroked-button color="warn" type="button" (click)="deleteOverride(ov.id)">
+                  <button mat-stroked-button color="warn" type="button" (click)="deleteOverride(ov.id)" class="!rounded-full">
                     Delete
                   </button>
                 </div>
               } @empty {
-                <p class="text-slate-500">No overrides configured for this unit.</p>
+                <p class="text-[#57534E]">No overrides configured for this unit.</p>
               }
             </div>
           </mat-card>
 
-          <mat-card class="min-w-0 p-5">
+          <mat-card class="luxury-card min-w-0 p-5 sm:p-6">
             <div class="flex items-center justify-between gap-2">
-              <h2 class="text-lg font-medium">{{ editingTaxRuleId() ? 'Edit GST Slab' : 'Dynamic GST Tax Rules' }}</h2>
+              <h2 class="font-display text-2xl font-semibold text-[#1C1917]">{{ editingTaxRuleId() ? 'Edit GST Slab' : 'Dynamic GST Tax Rules' }}</h2>
               @if (editingTaxRuleId()) {
-                <button mat-stroked-button type="button" (click)="cancelEditTaxRule()">New Slab</button>
+                <button mat-stroked-button type="button" (click)="cancelEditTaxRule()" class="!rounded-full">New Slab</button>
               }
             </div>
             <form (ngSubmit)="saveTaxRule()" class="mt-4 grid gap-3">
@@ -208,21 +209,21 @@ import { AdminApiService } from './admin-api.service';
                 <mat-label>Description</mat-label>
                 <input matInput name="taxDesc" [(ngModel)]="taxForm.description" />
               </mat-form-field>
-              <button mat-flat-button color="primary" type="submit" [disabled]="saving()">
+              <button mat-flat-button color="primary" type="submit" [disabled]="saving()" class="!rounded-full">
                 {{ editingTaxRuleId() ? 'Update Tax Slab' : 'Save Tax Slab' }}
               </button>
             </form>
 
             <div class="mt-4 space-y-2 text-xs">
               @for (t of taxRules(); track t.id) {
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-2">
-                  <span>
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3">
+                  <span class="tabular-nums text-[#1C1917]">
                     {{ t.minNightlyTariff | inr }}–{{ t.maxNightlyTariff !== null ? (t.maxNightlyTariff | inr) : '∞' }}
-                    → {{ t.gstPct }}% GST ({{ t.description }})
+                    → <strong>{{ t.gstPct }}% GST</strong> ({{ t.description }})
                   </span>
                   <div class="flex gap-1.5">
-                    <button mat-stroked-button type="button" (click)="editTaxRule(t)">Edit</button>
-                    <button mat-stroked-button color="warn" type="button" (click)="deleteTaxRule(t.id)">Delete</button>
+                    <button mat-stroked-button type="button" (click)="editTaxRule(t)" class="!rounded-full">Edit</button>
+                    <button mat-stroked-button color="warn" type="button" (click)="deleteTaxRule(t.id)" class="!rounded-full">Delete</button>
                   </div>
                 </div>
               }

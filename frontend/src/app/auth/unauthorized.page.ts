@@ -6,20 +6,20 @@ import { AuthStateService, defaultLandingRouteForRole } from '@homestay/shared-m
   selector: 'app-unauthorized-page',
   imports: [RouterLink],
   template: `
-    <div class="min-h-screen bg-stone-50 text-stone-900" data-testid="unauthorized-page">
-      <header class="border-b border-stone-200 bg-white">
+    <div class="min-h-screen bg-[#FAF8F5] text-[#1C1917]" data-testid="unauthorized-page">
+      <header class="border-b border-[#E7E0D6] bg-white/95 backdrop-blur-md">
         <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <a routerLink="/" class="font-serif text-xl font-semibold tracking-tight text-stone-900">
+          <a routerLink="/" class="font-display text-2xl font-semibold tracking-tight text-[#1C1917]">
             Haven &amp; Hearth
           </a>
         </div>
       </header>
 
       <main class="flex min-h-[calc(100vh-4.5rem)] items-center justify-center p-4">
-        <div class="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm">
-          <p class="text-xs font-semibold uppercase tracking-widest text-red-700">403 Forbidden</p>
-          <h1 class="mt-2 font-serif text-2xl font-semibold text-stone-900">Access Restricted</h1>
-          <p class="mt-2 text-sm text-stone-600">
+        <div class="w-full max-w-md rounded-2xl border border-[#E7E0D6] bg-white p-8 text-center shadow-luxury">
+          <p class="eyebrow-luxury text-[#B91C1C]">403 Forbidden</p>
+          <h1 class="mt-2 font-display text-3xl font-semibold text-[#1C1917]">Access Restricted</h1>
+          <p class="mt-2 text-sm text-[#57534E]">
             @if (auth.user(); as u) {
               Your current account ({{ u.role }}) does not have permission to view this portal.
             } @else {
@@ -34,7 +34,7 @@ import { AuthStateService, defaultLandingRouteForRole } from '@homestay/shared-m
                   type="button"
                   (click)="goToOwnPortal()"
                   data-testid="unauthorized-portal-btn"
-                  class="w-full rounded-xl bg-amber-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-900"
+                  class="w-full rounded-full bg-[#1F3A32] px-4 py-2.5 text-sm font-semibold text-[#FAF8F5] transition hover:bg-[#162B25]"
                 >
                   Go to My Portal
                 </button>
@@ -43,7 +43,7 @@ import { AuthStateService, defaultLandingRouteForRole } from '@homestay/shared-m
             <a
               routerLink="/"
               data-testid="unauthorized-home-btn"
-              class="w-full rounded-xl border border-stone-300 px-4 py-2.5 text-sm font-semibold text-stone-800 hover:bg-stone-100"
+              class="w-full rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-4 py-2.5 text-sm font-semibold text-[#1C1917] transition hover:border-[#1F3A32]"
             >
               Return to Storefront
             </a>
@@ -51,7 +51,7 @@ import { AuthStateService, defaultLandingRouteForRole } from '@homestay/shared-m
               type="button"
               (click)="switchAccount()"
               data-testid="unauthorized-logout-btn"
-              class="w-full rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-stone-800"
+              class="w-full rounded-full border border-[#1C1917]/20 bg-white px-4 py-2.5 text-sm font-semibold text-[#1C1917] transition hover:bg-[#F2ECE4]"
             >
               Sign Out &amp; Switch Account
             </button>

@@ -18,64 +18,70 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
   selector: 'app-ops-checkin',
   imports: [FormsModule, MatCardModule, MatButtonModule, RouterLink],
   template: `
-    <div class="mx-auto max-w-2xl space-y-4 p-4">
+    <div class="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <div class="flex items-center justify-between">
-        <a routerLink="/ops/today" class="text-xs font-semibold text-slate-700">← Back to Today</a>
-        <span class="text-xs text-slate-500">Queued Offline: {{ offlineQueue.queuedCount() }}</span>
+        <a routerLink="/ops/today" class="text-xs font-semibold text-[#1F3A32] hover:underline">← Back to Today</a>
+        <span class="tabular-nums rounded-full border border-[#E7E0D6] bg-white px-3 py-1 text-[11px] font-medium text-[#57534E]">
+          Queued Offline: {{ offlineQueue.queuedCount() }}
+        </span>
       </div>
 
       @if (statusMsg()) {
-        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">{{ statusMsg() }}</div>
+        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-xs font-medium text-[#15803D]">{{ statusMsg() }}</div>
       }
       @if (errorMsg()) {
-        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700" role="alert">{{ errorMsg() }}</div>
+        <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-xs font-medium text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
       }
 
       @if (loading()) {
         <div class="space-y-3">
-          <div class="h-20 animate-pulse rounded-xl bg-slate-200"></div>
-          <div class="h-32 animate-pulse rounded-xl bg-slate-200"></div>
+          <div class="h-24 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
+          <div class="h-36 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
         </div>
       } @else if (detail(); as b) {
-        <mat-card class="p-4">
-          <h1 class="text-lg font-semibold text-slate-900">Check-In: {{ b.bookingCode }}</h1>
-          <p class="text-xs text-slate-600">{{ b.propertyName }} · {{ b.unitName }} · {{ b.checkIn }} → {{ b.checkOut }}</p>
-          <p class="mt-1 text-xs text-slate-700">Primary Guest: {{ b.guestName }} ({{ b.guestPhone }}) · Status: <strong>{{ b.status }}</strong></p>
+        <mat-card class="luxury-card p-5">
+          <p class="eyebrow-luxury text-[#B4653E]">Guest Arrival &amp; KYC</p>
+          <h1 class="tabular-nums mt-1 font-display text-3xl font-semibold text-[#1C1917]">Check-In: {{ b.bookingCode }}</h1>
+          <p class="mt-1 text-xs text-[#57534E]">{{ b.propertyName }} · {{ b.unitName }} · {{ b.checkIn }} → {{ b.checkOut }}</p>
+          <p class="mt-1 text-xs text-[#1C1917]">
+            Primary Guest: <strong>{{ b.guestName }}</strong> ({{ b.guestPhone }}) · Status:
+            <span class="ml-1 rounded-full bg-[#F2ECE4] px-2.5 py-0.5 text-[11px] font-semibold text-[#1F3A32]">{{ b.status }}</span>
+          </p>
         </mat-card>
 
-        <mat-card class="p-4">
-          <h2 class="text-sm font-semibold text-slate-800">Uploaded KYC Documents ({{ b.kycRecords.length }})</h2>
-          <div class="mt-3 space-y-2">
+        <mat-card class="luxury-card p-5">
+          <h2 class="font-display text-xl font-semibold text-[#1C1917]">Uploaded KYC Documents ({{ b.kycRecords.length }})</h2>
+          <div class="mt-3 space-y-2.5">
             @for (k of b.kycRecords; track k.id) {
-              <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-2.5 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-xs">
                 <div>
-                  <p class="font-medium text-slate-900">{{ k.guestName }} · {{ k.idType }}</p>
-                  <p class="text-[11px] text-slate-500">{{ k.verified ? 'Verified' : 'Pending Verification' }}{{ k.foreignNational ? ' · FRRO Form C' : '' }}</p>
+                  <p class="font-semibold text-[#1C1917]">{{ k.guestName }} · {{ k.idType }}</p>
+                  <p class="text-[11px] text-[#57534E]">{{ k.verified ? 'Verified' : 'Pending Verification' }}{{ k.foreignNational ? ' · FRRO Form C' : '' }}</p>
                 </div>
-                <div class="flex gap-2">
-                  <button mat-stroked-button type="button" (click)="fetchSignedUrl(k.id)" data-testid="ops-kyc-signed-url-btn">
+                <div class="flex flex-wrap gap-2">
+                  <button mat-stroked-button type="button" (click)="fetchSignedUrl(k.id)" data-testid="ops-kyc-signed-url-btn" class="!rounded-full">
                     5-min Signed URL
                   </button>
                   @if (!k.verified) {
-                    <button mat-flat-button color="primary" type="button" (click)="verifyKyc(k.id)" data-testid="ops-kyc-verify-btn">
+                    <button mat-flat-button color="primary" type="button" (click)="verifyKyc(k.id)" data-testid="ops-kyc-verify-btn" class="!rounded-full">
                       Verify ID
                     </button>
                   }
                 </div>
               </div>
             } @empty {
-              <p class="text-xs text-slate-500">No pre-arrival IDs uploaded yet. Collect ID below before check-in.</p>
+              <p class="text-xs text-[#57534E]">No pre-arrival IDs uploaded yet. Collect ID below before check-in.</p>
             }
           </div>
 
           @if (signedUrlInfo(); as sig) {
-            <div class="mt-3 rounded-lg bg-slate-100 p-3 text-[11px] text-slate-700" data-testid="ops-signed-url-box">
+            <div class="mt-3 rounded-xl border border-[#E7E0D6] bg-[#F2ECE4]/70 p-3 text-[11px] text-[#1C1917]" data-testid="ops-signed-url-box">
               <p class="font-semibold">Pre-Signed Private URL (Expires in {{ sig.expiresInSeconds }}s):</p>
               <a
                 [href]="sig.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="mt-1 inline-block break-all font-mono text-sky-700 underline"
+                class="mt-1 inline-block break-all font-mono text-[#1F3A32] underline"
               >
                 {{ sig.url }}
               </a>
@@ -83,36 +89,36 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
           }
         </mat-card>
 
-        <mat-card class="p-4">
-          <h2 class="text-sm font-semibold text-slate-800">Collect Missing Guest ID</h2>
+        <mat-card class="luxury-card p-5">
+          <h2 class="font-display text-xl font-semibold text-[#1C1917]">Collect Missing Guest ID</h2>
           <form (ngSubmit)="uploadKyc()" class="mt-3 space-y-3">
             <div>
-              <label for="ops-kyc-name" class="block text-[11px] font-semibold uppercase text-slate-500">Guest Full Name</label>
-              <input id="ops-kyc-name" type="text" [(ngModel)]="guestName" name="guestName" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+              <label for="ops-kyc-name" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Guest Full Name</label>
+              <input id="ops-kyc-name" type="text" [(ngModel)]="guestName" name="guestName" required class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label for="ops-kyc-type" class="block text-[11px] font-semibold uppercase text-slate-500">ID Type</label>
-                <select id="ops-kyc-type" [(ngModel)]="idType" name="idType" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm">
+                <label for="ops-kyc-type" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">ID Type</label>
+                <select id="ops-kyc-type" [(ngModel)]="idType" name="idType" class="luxury-input mt-1 w-full px-3 py-2 text-sm">
                   <option value="AADHAAR">Aadhaar</option>
                   <option value="PASSPORT">Passport</option>
                   <option value="DRIVING_LICENSE">Driving License</option>
                   <option value="VOTER_ID">Voter ID</option>
                 </select>
               </div>
-              <div class="flex items-end pb-1">
-                <label for="ops-kyc-frro" class="inline-flex items-center gap-2 text-xs">
-                  <input id="ops-kyc-frro" type="checkbox" [(ngModel)]="foreignNational" name="foreignNational" />
+              <div class="flex items-end pb-2">
+                <label for="ops-kyc-frro" class="inline-flex cursor-pointer items-center gap-2 text-xs text-[#1C1917]">
+                  <input id="ops-kyc-frro" type="checkbox" [(ngModel)]="foreignNational" name="foreignNational" class="h-4 w-4 accent-[#1F3A32]" />
                   Foreign National
                 </label>
               </div>
             </div>
             <div>
-              <label for="ops-kyc-file" class="block text-[11px] font-semibold uppercase text-slate-500">ID Document Photo / PDF</label>
-              <input id="ops-kyc-file" type="file" accept="image/*,application/pdf" (change)="onFileSelected($event)" class="mt-1 block w-full text-xs" />
+              <label for="ops-kyc-file" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">ID Document Photo / PDF</label>
+              <input id="ops-kyc-file" type="file" accept="image/*,application/pdf" (change)="onFileSelected($event)" class="mt-1 block w-full text-xs text-[#57534E]" />
             </div>
-            <div class="flex flex-wrap gap-3">
-              <button mat-stroked-button type="submit" [disabled]="!selectedFile() || busy()">Upload KYC ID</button>
+            <div class="flex flex-wrap gap-3 pt-1">
+              <button mat-stroked-button type="submit" [disabled]="!selectedFile() || busy()" class="!rounded-full">Upload KYC ID</button>
               <button
                 mat-flat-button
                 color="primary"
@@ -120,6 +126,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
                 (click)="completeCheckin()"
                 [disabled]="busy() || b.status !== 'CONFIRMED'"
                 data-testid="ops-mark-checkin-btn"
+                class="!rounded-full"
               >
                 Mark Checked In
               </button>

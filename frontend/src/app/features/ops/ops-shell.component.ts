@@ -9,14 +9,22 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
   selector: 'app-ops-shell',
   imports: [RouterOutlet, RouterLink, MatButtonModule],
   template: `
-    <div class="min-h-screen bg-slate-50">
-      <header class="border-b border-slate-200 bg-slate-900 px-4 py-3 text-white sm:px-6">
-        <div class="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-2">
-          <a routerLink="/ops/today" class="text-base font-semibold text-white sm:text-lg">
-            Homestay Caretaker Ops
-          </a>
-          <div class="flex items-center gap-2 text-xs">
-            <a routerLink="/" class="rounded px-2.5 py-1 text-slate-200 hover:bg-white/10">
+    <div class="min-h-screen bg-[#FAF8F5] text-[#1C1917]">
+      <header class="sticky top-0 z-30 border-b border-[#E7E0D6] bg-[#1F3A32] px-4 py-3.5 text-[#FAF8F5] shadow-sm sm:px-6">
+        <div class="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2">
+          <div>
+            <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#F2ECE4]/80">
+              Haven &amp; Hearth
+            </p>
+            <a routerLink="/ops/today" class="font-display text-xl font-semibold text-white sm:text-2xl">
+              Homestay Caretaker Ops
+            </a>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
+            <a
+              routerLink="/"
+              class="rounded-full border border-white/25 bg-white/10 px-3.5 py-1.5 text-[#FAF8F5] transition hover:bg-white/20"
+            >
               Storefront
             </a>
             <button
@@ -24,7 +32,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
               type="button"
               (click)="logout()"
               data-testid="ops-logout-btn"
-              class="!border-white/30 !text-white"
+              class="!rounded-full !border-white/30 !text-[#FAF8F5]"
             >
               Sign Out
             </button>
@@ -33,7 +41,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
       </header>
       @if (offline()) {
         <div
-          class="bg-amber-100 px-4 py-2 text-center text-xs font-medium text-amber-900"
+          class="border-b border-[#B45309]/25 bg-[#FEF3C7] px-4 py-2 text-center text-xs font-semibold text-[#B45309]"
           data-testid="ops-offline-banner"
         >
           Offline mode active — cached roster displayed; uploads queued for sync.

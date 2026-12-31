@@ -38,39 +38,40 @@ import { AdminApiService } from './admin-api.service';
     InrCurrencyPipe,
   ],
   template: `
-    <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-      <div>
-        <h1 class="text-2xl font-semibold text-slate-900">Property Onboarding &amp; Catalog</h1>
-        <p class="text-sm text-slate-600">
+    <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
+      <div class="border-b border-[#E7E0D6] pb-5">
+        <p class="eyebrow-luxury text-[#B4653E]">Hospitality Portfolio Management</p>
+        <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Property Onboarding &amp; Catalog</h1>
+        <p class="mt-1 text-sm text-[#57534E]">
           Configure villas, parent/child units, meal plans, R2 public media, and promotional coupons.
         </p>
       </div>
 
       @if (statusMessage()) {
-        <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 px-4 py-3 text-sm text-[#15803D]">
           {{ statusMessage() }}
         </div>
       }
       @if (errorMessage()) {
-        <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700" role="alert">
+        <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 px-4 py-3 text-sm text-[#B91C1C]" role="alert">
           {{ errorMessage() }}
         </div>
       }
 
       @if (loadingProperties()) {
         <div class="space-y-4">
-          <div class="h-12 animate-pulse rounded-xl bg-slate-200"></div>
-          <div class="h-64 animate-pulse rounded-xl bg-slate-200"></div>
+          <div class="h-12 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
+          <div class="h-64 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
         </div>
       } @else {
         <mat-tab-group>
           <mat-tab label="Properties">
-            <div class="mt-4 grid gap-6 lg:grid-cols-2">
-              <mat-card class="min-w-0 p-5">
+            <div class="mt-5 grid gap-6 lg:grid-cols-2">
+              <mat-card class="luxury-card min-w-0 p-5 sm:p-6">
                 <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-lg font-medium">{{ editingPropertyId() ? 'Edit Property' : 'Create Property' }}</h2>
+                  <h2 class="font-display text-2xl font-semibold text-[#1C1917]">{{ editingPropertyId() ? 'Edit Property' : 'Create Property' }}</h2>
                   @if (editingPropertyId()) {
-                    <button mat-stroked-button type="button" (click)="cancelEditProperty()">New Property</button>
+                    <button mat-stroked-button type="button" (click)="cancelEditProperty()" class="!rounded-full">New Property</button>
                   }
                 </div>
                 <form (ngSubmit)="saveProperty()" class="mt-4 grid gap-3">
@@ -125,38 +126,43 @@ import { AdminApiService } from './admin-api.service';
                     type="submit"
                     [disabled]="saving()"
                     data-testid="prop-submit-btn"
+                    class="!rounded-full"
                   >
                     {{ editingPropertyId() ? 'Update Property' : 'Save Property' }}
                   </button>
                 </form>
               </mat-card>
 
-              <mat-card class="min-w-0 p-5">
-                <h2 class="text-lg font-medium">Onboarded Properties ({{ properties().length }})</h2>
+              <mat-card class="luxury-card min-w-0 p-5 sm:p-6">
+                <h2 class="font-display text-2xl font-semibold text-[#1C1917]">Onboarded Properties ({{ properties().length }})</h2>
                 <div class="mt-4 space-y-3">
                   @for (p of properties(); track p.id) {
                     <div
-                      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"
-                      [class.border-slate-900]="selectedPropertyId() === p.id"
-                      [class.bg-slate-50]="selectedPropertyId() === p.id"
-                      [class.border-slate-200]="selectedPropertyId() !== p.id"
+                      class="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3.5 transition"
+                      [class.border-[#1F3A32]]="selectedPropertyId() === p.id"
+                      [class.bg-[#F2ECE4]/55]="selectedPropertyId() === p.id"
+                      [class.border-[#E7E0D6]]="selectedPropertyId() !== p.id"
+                      [class.bg-[#FAF8F5]]="selectedPropertyId() !== p.id"
                     >
                       <div class="min-w-0">
-                        <p class="font-medium text-slate-900">{{ p.name }}</p>
-                        <p class="text-xs text-slate-500">
-                          {{ p.city }}, {{ p.state }} · /villa/{{ p.slug }} · {{ p.published ? 'LIVE' : 'DRAFT' }}
+                        <p class="font-semibold text-[#1C1917]">{{ p.name }}</p>
+                        <p class="text-xs text-[#57534E]">
+                          {{ p.city }}, {{ p.state }} · /villa/{{ p.slug }} ·
+                          <span class="font-semibold" [class.text-[#15803D]]="p.published" [class.text-[#B45309]]="!p.published">
+                            {{ p.published ? 'LIVE' : 'DRAFT' }}
+                          </span>
                         </p>
                       </div>
                       <div class="flex flex-wrap items-center gap-2">
-                        <button mat-stroked-button type="button" (click)="selectProperty(p.id)">Select</button>
-                        <button mat-stroked-button type="button" (click)="editProperty(p)">Edit</button>
-                        <button mat-flat-button color="accent" type="button" (click)="togglePublish(p)">
+                        <button mat-stroked-button type="button" (click)="selectProperty(p.id)" class="!rounded-full">Select</button>
+                        <button mat-stroked-button type="button" (click)="editProperty(p)" class="!rounded-full">Edit</button>
+                        <button mat-flat-button color="primary" type="button" (click)="togglePublish(p)" class="!rounded-full">
                           {{ p.published ? 'Unpublish' : 'Publish' }}
                         </button>
                       </div>
                     </div>
                   } @empty {
-                    <p class="text-xs text-slate-500">No properties created yet.</p>
+                    <p class="text-xs text-[#57534E]">No properties created yet.</p>
                   }
                 </div>
               </mat-card>
@@ -164,15 +170,15 @@ import { AdminApiService } from './admin-api.service';
           </mat-tab>
 
           <mat-tab label="Units, Meals &amp; Media">
-            <div class="mt-4 grid gap-6 lg:grid-cols-2">
-              <mat-card class="min-w-0 p-5">
+            <div class="mt-5 grid gap-6 lg:grid-cols-2">
+              <mat-card class="luxury-card min-w-0 p-5 sm:p-6">
                 <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-lg font-medium">{{ editingUnitId() ? 'Edit Unit' : 'Add Unit' }}</h2>
+                  <h2 class="font-display text-2xl font-semibold text-[#1C1917]">{{ editingUnitId() ? 'Edit Unit' : 'Add Unit' }}</h2>
                   @if (editingUnitId()) {
-                    <button mat-stroked-button type="button" (click)="cancelEditUnit()">New Unit</button>
+                    <button mat-stroked-button type="button" (click)="cancelEditUnit()" class="!rounded-full">New Unit</button>
                   }
                 </div>
-                <p class="text-xs text-slate-500">Selected Property: {{ selectedPropertyName() || 'None' }}</p>
+                <p class="mt-1 text-xs text-[#57534E]">Selected Property: <strong class="text-[#1C1917]">{{ selectedPropertyName() || 'None' }}</strong></p>
                 <form (ngSubmit)="saveUnit()" class="mt-4 grid gap-3">
                   <mat-form-field appearance="outline">
                     <mat-label>Unit Type</mat-label>
@@ -220,23 +226,23 @@ import { AdminApiService } from './admin-api.service';
                       <input matInput type="number" name="extraGuestPrice" [(ngModel)]="unitForm.extraGuestPrice" />
                     </mat-form-field>
                   </div>
-                  <button mat-flat-button color="primary" type="submit" [disabled]="!selectedPropertyId() || saving()">
+                  <button mat-flat-button color="primary" type="submit" [disabled]="!selectedPropertyId() || saving()" class="!rounded-full">
                     {{ editingUnitId() ? 'Update Unit' : 'Add Unit' }}
                   </button>
                 </form>
 
                 <div class="mt-4 space-y-2">
                   @for (u of units(); track u.id) {
-                    <div class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2 text-xs">
-                      <div>
-                        <strong>{{ u.name }}</strong> ({{ u.unitType }}) · {{ u.weekdayPrice | inr }} / {{ u.weekendPrice | inr }}
-                        <span class="ml-1 text-[10px] font-semibold" [class.text-emerald-700]="u.active" [class.text-slate-400]="!u.active">
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2.5 text-xs">
+                      <div class="tabular-nums">
+                        <strong class="text-[#1C1917]">{{ u.name }}</strong> ({{ u.unitType }}) · {{ u.weekdayPrice | inr }} / {{ u.weekendPrice | inr }}
+                        <span class="ml-1.5 text-[10px] font-semibold" [class.text-[#15803D]]="u.active" [class.text-[#57534E]]="!u.active">
                           {{ u.active ? 'ACTIVE' : 'INACTIVE' }}
                         </span>
                       </div>
                       <div class="flex gap-1.5">
-                        <button mat-stroked-button type="button" (click)="editUnit(u)">Edit</button>
-                        <button mat-stroked-button type="button" (click)="toggleUnitActive(u)">
+                        <button mat-stroked-button type="button" (click)="editUnit(u)" class="!rounded-full">Edit</button>
+                        <button mat-stroked-button type="button" (click)="toggleUnitActive(u)" class="!rounded-full">
                           {{ u.active ? 'Disable' : 'Enable' }}
                         </button>
                       </div>
@@ -245,11 +251,11 @@ import { AdminApiService } from './admin-api.service';
                 </div>
               </mat-card>
 
-              <mat-card class="min-w-0 p-5">
+              <mat-card class="luxury-card min-w-0 p-5 sm:p-6">
                 <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-lg font-medium">{{ editingMealPlanId() ? 'Edit Meal Plan' : 'Meal Plans &amp; R2 Public Media' }}</h2>
+                  <h2 class="font-display text-2xl font-semibold text-[#1C1917]">{{ editingMealPlanId() ? 'Edit Meal Plan' : 'Meal Plans &amp; R2 Public Media' }}</h2>
                   @if (editingMealPlanId()) {
-                    <button mat-stroked-button type="button" (click)="cancelEditMealPlan()">New Plan</button>
+                    <button mat-stroked-button type="button" (click)="cancelEditMealPlan()" class="!rounded-full">New Plan</button>
                   }
                 </div>
                 <form (ngSubmit)="saveMealPlan()" class="mt-4 grid gap-3">
@@ -275,20 +281,20 @@ import { AdminApiService } from './admin-api.service';
                       <input matInput type="number" name="childPrice" [(ngModel)]="mealForm.childPrice" />
                     </mat-form-field>
                   </div>
-                  <button mat-flat-button color="primary" type="submit" [disabled]="!selectedPropertyId() || saving()">
+                  <button mat-flat-button color="primary" type="submit" [disabled]="!selectedPropertyId() || saving()" class="!rounded-full">
                     {{ editingMealPlanId() ? 'Update Meal Plan' : 'Add Meal Plan' }}
                   </button>
                 </form>
 
                 <div class="mt-4 space-y-2 text-xs">
                   @for (mp of mealPlans(); track mp.id) {
-                    <div class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 px-3 py-2">
-                      <span>
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2.5">
+                      <span class="tabular-nums">
                         <strong>{{ mp.name }}</strong> · Veg {{ mp.vegAdultPrice | inr }} · NV {{ mp.nonVegAdultPrice | inr }} · Jain {{ mp.jainAdultPrice | inr }} · Child {{ mp.childPrice | inr }}
                       </span>
                       <div class="flex gap-1.5">
-                        <button mat-stroked-button type="button" (click)="editMealPlan(mp)">Edit</button>
-                        <button mat-stroked-button type="button" (click)="toggleMealPlanActive(mp)">
+                        <button mat-stroked-button type="button" (click)="editMealPlan(mp)" class="!rounded-full">Edit</button>
+                        <button mat-stroked-button type="button" (click)="toggleMealPlanActive(mp)" class="!rounded-full">
                           {{ mp.active ? 'Disable' : 'Enable' }}
                         </button>
                       </div>
@@ -296,13 +302,13 @@ import { AdminApiService } from './admin-api.service';
                   }
                 </div>
 
-                <div class="mt-6 border-t border-slate-200 pt-4">
-                  <h3 class="text-sm font-semibold">Upload Public R2 Photo</h3>
+                <div class="mt-6 border-t border-[#E7E0D6] pt-4">
+                  <h3 class="eyebrow-luxury text-[#B4653E]">Upload Public R2 Photo</h3>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/avif"
                     (change)="onFileSelected($event)"
-                    class="mt-2 block w-full text-xs"
+                    class="mt-2 block w-full text-xs text-[#57534E]"
                     data-testid="media-file-input"
                   />
                   <div class="mt-3 flex flex-wrap items-center gap-2">
@@ -311,10 +317,10 @@ import { AdminApiService } from './admin-api.service';
                       placeholder="Caption"
                       [(ngModel)]="mediaCaption"
                       name="mediaCaption"
-                      class="flex-1 rounded border border-slate-300 px-3 py-1.5 text-sm"
+                      class="luxury-input flex-1 px-3 py-1.5 text-sm"
                     />
-                    <label class="inline-flex items-center gap-1.5 text-xs">
-                      <input type="checkbox" [(ngModel)]="mediaHero" name="mediaHero" />
+                    <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1C1917]">
+                      <input type="checkbox" [(ngModel)]="mediaHero" name="mediaHero" class="h-4 w-4 accent-[#1F3A32]" />
                       Hero
                     </label>
                     <button
@@ -322,22 +328,23 @@ import { AdminApiService } from './admin-api.service';
                       type="button"
                       (click)="uploadMedia()"
                       [disabled]="!selectedPropertyId() || !selectedFile() || saving()"
+                      class="!rounded-full"
                     >
                       Upload
                     </button>
                   </div>
                   <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                     @for (m of media(); track m.id) {
-                      <div class="rounded-lg border border-slate-200 p-2 text-xs">
-                        <img [src]="m.cdnUrl" [alt]="m.caption || 'Property image'" class="h-24 w-full rounded object-cover" />
-                        <p class="mt-1.5 truncate font-medium text-slate-800">{{ m.caption || m.r2Key }}</p>
+                      <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-2.5 text-xs">
+                        <img [src]="m.cdnUrl" [alt]="m.caption || 'Property image'" class="h-24 w-full rounded-lg object-cover" />
+                        <p class="mt-1.5 truncate font-medium text-[#1C1917]">{{ m.caption || m.r2Key }}</p>
                         <div class="mt-1.5 flex items-center justify-between gap-2">
-                          <span class="text-[10px] font-semibold text-amber-800">{{ m.hero ? 'HERO IMAGE' : 'Order #' + m.displayOrder }}</span>
+                          <span class="text-[10px] font-semibold text-[#B4653E]">{{ m.hero ? 'HERO IMAGE' : 'Order #' + m.displayOrder }}</span>
                           <div class="flex gap-1.5">
                             @if (!m.hero) {
-                              <button mat-stroked-button type="button" (click)="setHeroMedia(m)">Make Hero</button>
+                              <button mat-stroked-button type="button" (click)="setHeroMedia(m)" class="!rounded-full">Make Hero</button>
                             }
-                            <button mat-stroked-button color="warn" type="button" (click)="deleteMedia(m.id)">Delete</button>
+                            <button mat-stroked-button color="warn" type="button" (click)="deleteMedia(m.id)" class="!rounded-full">Delete</button>
                           </div>
                         </div>
                       </div>
@@ -349,12 +356,12 @@ import { AdminApiService } from './admin-api.service';
           </mat-tab>
 
           <mat-tab label="Promotional Coupons">
-            <div class="mt-4 grid gap-6 lg:grid-cols-2">
-              <mat-card class="min-w-0 p-5">
+            <div class="mt-5 grid gap-6 lg:grid-cols-2">
+              <mat-card class="luxury-card min-w-0 p-5 sm:p-6">
                 <div class="flex items-center justify-between gap-2">
-                  <h2 class="text-lg font-medium">{{ editingCouponId() ? 'Edit Coupon' : 'Create Promotional Coupon' }}</h2>
+                  <h2 class="font-display text-2xl font-semibold text-[#1C1917]">{{ editingCouponId() ? 'Edit Coupon' : 'Create Promotional Coupon' }}</h2>
                   @if (editingCouponId()) {
-                    <button mat-stroked-button type="button" (click)="cancelEditCoupon()">New Coupon</button>
+                    <button mat-stroked-button type="button" (click)="cancelEditCoupon()" class="!rounded-full">New Coupon</button>
                   }
                 </div>
                 <form (ngSubmit)="saveCoupon()" class="mt-4 grid gap-3">
@@ -385,24 +392,24 @@ import { AdminApiService } from './admin-api.service';
                       <input matInput type="date" name="couponValidUntil" [(ngModel)]="couponForm.validUntilDate" required />
                     </mat-form-field>
                   </div>
-                  <button mat-flat-button color="primary" type="submit" [disabled]="saving()">
+                  <button mat-flat-button color="primary" type="submit" [disabled]="saving()" class="!rounded-full">
                     {{ editingCouponId() ? 'Update Coupon' : 'Save Coupon' }}
                   </button>
                 </form>
               </mat-card>
 
-              <mat-card class="min-w-0 p-5">
-                <h2 class="text-lg font-medium">Configured Coupons ({{ coupons().length }})</h2>
+              <mat-card class="luxury-card min-w-0 p-5 sm:p-6">
+                <h2 class="font-display text-2xl font-semibold text-[#1C1917]">Configured Coupons ({{ coupons().length }})</h2>
                 <div class="mt-4 space-y-2 text-xs">
                   @for (c of coupons(); track c.id) {
-                    <div class="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 p-2">
-                      <span>
-                        <strong>{{ c.code }}</strong> — {{ c.discountType === 'FLAT' ? (c.discountValue | inr) : c.discountValue + '%' }}
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3">
+                      <span class="tabular-nums">
+                        <strong class="text-[#1C1917]">{{ c.code }}</strong> — {{ c.discountType === 'FLAT' ? (c.discountValue | inr) : c.discountValue + '%' }}
                         ({{ c.active ? 'ACTIVE' : 'PAUSED' }})
                       </span>
                       <div class="flex gap-1.5">
-                        <button mat-stroked-button type="button" (click)="editCoupon(c)">Edit</button>
-                        <button mat-stroked-button type="button" (click)="toggleCouponActive(c)">
+                        <button mat-stroked-button type="button" (click)="editCoupon(c)" class="!rounded-full">Edit</button>
+                        <button mat-stroked-button type="button" (click)="toggleCouponActive(c)" class="!rounded-full">
                           {{ c.active ? 'Pause' : 'Activate' }}
                         </button>
                       </div>

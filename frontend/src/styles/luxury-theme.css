@@ -15,6 +15,55 @@
   --whatsapp-green: #128c7e;
   --shadow-luxury: 0 12px 32px -12px rgba(28, 25, 23, 0.1);
   --shadow-floating-pill: 0 20px 44px -16px rgba(28, 25, 23, 0.22);
+
+  /* Align Angular Material 3 portal widgets with Warm Quiet Luxury palette */
+  --mat-sys-primary: #1f3a32;
+  --mat-sys-on-primary: #faf8f5;
+  --mat-sys-primary-container: #f2ece4;
+  --mat-sys-on-primary-container: #1f3a32;
+  --mat-sys-secondary: #b4653e;
+  --mat-sys-on-secondary: #ffffff;
+  --mat-sys-surface: #ffffff;
+  --mat-sys-surface-container-low: #faf8f5;
+  --mat-sys-surface-container: #f2ece4;
+  --mat-sys-on-surface: #1c1917;
+  --mat-sys-on-surface-variant: #57534e;
+  --mat-sys-outline: #d6cdc0;
+  --mat-sys-outline-variant: #e7e0d6;
+  --mat-sys-error: #b91c1c;
+  --mdc-filled-button-container-color: #1f3a32;
+  --mdc-filled-button-label-text-color: #faf8f5;
+  --mdc-outlined-button-outline-color: #d6cdc0;
+  --mdc-outlined-button-label-text-color: #1c1917;
+  --mat-tab-header-active-label-text-color: #1f3a32;
+  --mat-tab-header-active-focus-label-text-color: #1f3a32;
+  --mat-tab-header-active-hover-label-text-color: #1f3a32;
+  --mdc-tab-indicator-active-indicator-color: #1f3a32;
+  --mat-card-elevated-container-color: #ffffff;
+  --mdc-elevated-card-container-shape: 16px;
+}
+
+@layer components {
+  .luxury-card {
+    border-radius: 1rem !important;
+    border: 1px solid var(--border-hairline) !important;
+    background-color: var(--surface-paper) !important;
+    box-shadow: var(--shadow-luxury) !important;
+  }
+
+  .luxury-input {
+    border-radius: 0.75rem;
+    border: 1px solid var(--border-hairline);
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    transition: border-color 150ms ease, background-color 150ms ease;
+  }
+
+  .luxury-input:focus {
+    outline: none;
+    border-color: var(--brand-forest);
+    background-color: var(--surface-paper);
+  }
 }
 
 @theme {

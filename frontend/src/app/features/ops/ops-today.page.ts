@@ -17,11 +17,12 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
   selector: 'app-ops-today',
   imports: [FormsModule, MatCardModule, MatButtonModule, RouterLink],
   template: `
-    <div class="mx-auto max-w-2xl space-y-4 p-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
+      <div class="flex flex-wrap items-end justify-between gap-3 border-b border-[#E7E0D6] pb-4">
         <div>
-          <h1 class="text-xl font-semibold text-slate-900">Today's Operations</h1>
-          <p class="text-xs text-slate-600">Arrivals, departures &amp; Kitchen Order Ticket headcounts.</p>
+          <p class="eyebrow-luxury text-[#B4653E]">Field Roster &amp; Kitchen Order Ticket</p>
+          <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917]">Today's Operations</h1>
+          <p class="mt-0.5 text-xs text-[#57534E]">Arrivals, departures &amp; Kitchen Order Ticket headcounts.</p>
         </div>
         <div class="flex items-center gap-2">
           <label for="ops-date-input" class="sr-only">Roster Date</label>
@@ -30,21 +31,21 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
             type="date"
             [(ngModel)]="selectedDate"
             (ngModelChange)="loadToday()"
-            class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            class="luxury-input tabular-nums px-3 py-1.5 text-xs"
           />
-          <button mat-stroked-button type="button" (click)="logout()">Sign Out</button>
+          <button mat-stroked-button type="button" (click)="logout()" class="!rounded-full">Sign Out</button>
         </div>
       </div>
 
       @if (offlineQueue.queuedCount() > 0) {
-        <div class="flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          <span>{{ offlineQueue.queuedCount() }} upload(s) queued offline</span>
+        <div class="flex items-center justify-between rounded-2xl border border-[#B45309]/30 bg-[#FEF3C7] px-4 py-2.5 text-xs text-[#B45309]">
+          <span class="font-medium">{{ offlineQueue.queuedCount() }} upload(s) queued offline</span>
           <button
             type="button"
             (click)="syncQueue()"
             [disabled]="offlineQueue.syncing()"
             data-testid="ops-sync-queue-btn"
-            class="rounded bg-amber-800 px-2.5 py-1 font-semibold text-white"
+            class="rounded-full bg-[#1F3A32] px-3.5 py-1 font-semibold text-[#FAF8F5]"
           >
             {{ offlineQueue.syncing() ? 'Syncing...' : 'Sync Now' }}
           </button>
@@ -52,96 +53,98 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
       }
 
       @if (usingCache()) {
-        <div class="rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs text-slate-700" data-testid="ops-cached-roster-notice">
+        <div class="rounded-2xl border border-[#E7E0D6] bg-[#F2ECE4] px-4 py-2.5 text-xs font-medium text-[#57534E]" data-testid="ops-cached-roster-notice">
           Displaying offline-cached roster snapshot.
         </div>
       }
 
       @if (errorMsg()) {
-        <div class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">{{ errorMsg() }}</div>
+        <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 px-4 py-3 text-xs text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
       }
 
       @if (loading()) {
         <div class="space-y-3">
-          <div class="h-24 animate-pulse rounded-xl bg-slate-200"></div>
-          <div class="h-32 animate-pulse rounded-xl bg-slate-200"></div>
+          <div class="h-24 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
+          <div class="h-32 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
         </div>
       } @else if (roster(); as r) {
-        <mat-card class="p-4" data-testid="ops-meal-headcounts">
-          <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-700">KOT Meal Headcounts ({{ r.date }})</h2>
+        <mat-card class="luxury-card p-5" data-testid="ops-meal-headcounts">
+          <div class="flex items-center justify-between">
+            <h2 class="eyebrow-luxury text-[#B4653E]">KOT Meal Headcounts ({{ r.date }})</h2>
+          </div>
           <div class="mt-3 grid grid-cols-5 gap-2 text-center">
-            <div class="rounded-lg bg-emerald-50 p-2">
-              <p class="text-[11px] text-emerald-700">Veg</p>
-              <p class="text-lg font-bold text-emerald-900">{{ r.mealHeadcounts.vegAdults }}</p>
+            <div class="rounded-xl border border-[#15803D]/20 bg-emerald-50/70 p-2.5">
+              <p class="text-[11px] font-medium text-[#15803D]">Veg</p>
+              <p class="tabular-nums font-display text-2xl font-semibold text-[#15803D]">{{ r.mealHeadcounts.vegAdults }}</p>
             </div>
-            <div class="rounded-lg bg-rose-50 p-2">
-              <p class="text-[11px] text-rose-700">Non-Veg</p>
-              <p class="text-lg font-bold text-rose-900">{{ r.mealHeadcounts.nonVegAdults }}</p>
+            <div class="rounded-xl border border-[#B4653E]/25 bg-[#FAF8F5] p-2.5">
+              <p class="text-[11px] font-medium text-[#B4653E]">Non-Veg</p>
+              <p class="tabular-nums font-display text-2xl font-semibold text-[#B4653E]">{{ r.mealHeadcounts.nonVegAdults }}</p>
             </div>
-            <div class="rounded-lg bg-teal-50 p-2">
-              <p class="text-[11px] text-teal-700">Jain</p>
-              <p class="text-lg font-bold text-teal-900">{{ r.mealHeadcounts.jainAdults }}</p>
+            <div class="rounded-xl border border-[#128C7E]/25 bg-[#FAF8F5] p-2.5">
+              <p class="text-[11px] font-medium text-[#128C7E]">Jain</p>
+              <p class="tabular-nums font-display text-2xl font-semibold text-[#128C7E]">{{ r.mealHeadcounts.jainAdults }}</p>
             </div>
-            <div class="rounded-lg bg-amber-50 p-2">
-              <p class="text-[11px] text-amber-700">Kids</p>
-              <p class="text-lg font-bold text-amber-900">{{ r.mealHeadcounts.children }}</p>
+            <div class="rounded-xl border border-[#B45309]/25 bg-[#FEF3C7]/60 p-2.5">
+              <p class="text-[11px] font-medium text-[#B45309]">Kids</p>
+              <p class="tabular-nums font-display text-2xl font-semibold text-[#B45309]">{{ r.mealHeadcounts.children }}</p>
             </div>
-            <div class="rounded-lg bg-slate-100 p-2">
-              <p class="text-[11px] text-slate-700">Total</p>
-              <p class="text-lg font-bold text-slate-900">{{ r.mealHeadcounts.totalMealGuests }}</p>
+            <div class="rounded-xl border border-[#1F3A32]/25 bg-[#F2ECE4] p-2.5">
+              <p class="text-[11px] font-medium text-[#1F3A32]">Total</p>
+              <p class="tabular-nums font-display text-2xl font-semibold text-[#1F3A32]">{{ r.mealHeadcounts.totalMealGuests }}</p>
             </div>
           </div>
         </mat-card>
 
-        <mat-card class="p-4">
-          <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-700">Arrivals ({{ r.arrivals.length }})</h2>
+        <mat-card class="luxury-card p-5">
+          <h2 class="font-display text-xl font-semibold text-[#1C1917]">Arrivals ({{ r.arrivals.length }})</h2>
           <div class="mt-3 space-y-3">
             @for (a of r.arrivals; track a.bookingCode) {
-              <div class="rounded-lg border border-slate-200 p-3" data-testid="ops-arrival-card">
-                <div class="flex items-start justify-between gap-2">
+              <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3.5" data-testid="ops-arrival-card">
+                <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p class="font-semibold text-slate-900">{{ a.guestName }} · {{ a.bookingCode }}</p>
-                    <p class="text-xs text-slate-600">{{ a.propertyName }} ({{ a.unitName }})</p>
-                    <p class="mt-1 text-xs text-slate-500">
-                      {{ a.adults }} adults, {{ a.children }} kids · Meal: {{ a.mealPlanName || 'Room Only' }} · KYC: {{ a.verifiedKycCount }}/{{ a.kycCount }} verified
+                    <p class="font-semibold text-[#1C1917]">{{ a.guestName }} · <span class="tabular-nums">{{ a.bookingCode }}</span></p>
+                    <p class="text-xs text-[#57534E]">{{ a.propertyName }} ({{ a.unitName }})</p>
+                    <p class="mt-1 text-xs text-[#57534E]">
+                      {{ a.adults }} adults, {{ a.children }} kids · Meal: {{ a.mealPlanName || 'Room Only' }} · KYC: <span class="tabular-nums font-medium">{{ a.verifiedKycCount }}/{{ a.kycCount }}</span> verified
                     </p>
                   </div>
                   <a
                     [routerLink]="['/ops/checkin', a.bookingCode]"
                     data-testid="ops-checkin-link"
-                    class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                    class="rounded-full bg-[#1F3A32] px-4 py-1.5 text-xs font-semibold text-[#FAF8F5] transition hover:bg-[#162B25]"
                   >
                     Check-In
                   </a>
                 </div>
               </div>
             } @empty {
-              <p class="text-xs text-slate-500">No arrivals scheduled for {{ r.date }}.</p>
+              <p class="text-xs text-[#57534E]">No arrivals scheduled for {{ r.date }}.</p>
             }
           </div>
         </mat-card>
 
-        <mat-card class="p-4">
-          <h2 class="text-sm font-semibold uppercase tracking-wide text-slate-700">Departures ({{ r.departures.length }})</h2>
+        <mat-card class="luxury-card p-5">
+          <h2 class="font-display text-xl font-semibold text-[#1C1917]">Departures ({{ r.departures.length }})</h2>
           <div class="mt-3 space-y-3">
             @for (d of r.departures; track d.bookingCode) {
-              <div class="rounded-lg border border-slate-200 p-3" data-testid="ops-departure-card">
-                <div class="flex items-start justify-between gap-2">
+              <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3.5" data-testid="ops-departure-card">
+                <div class="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p class="font-semibold text-slate-900">{{ d.guestName }} · {{ d.bookingCode }}</p>
-                    <p class="text-xs text-slate-600">{{ d.propertyName }} ({{ d.unitName }}) · {{ d.status }}</p>
+                    <p class="font-semibold text-[#1C1917]">{{ d.guestName }} · <span class="tabular-nums">{{ d.bookingCode }}</span></p>
+                    <p class="text-xs text-[#57534E]">{{ d.propertyName }} ({{ d.unitName }}) · {{ d.status }}</p>
                   </div>
                   <a
                     [routerLink]="['/ops/checkout', d.bookingCode]"
                     data-testid="ops-checkout-link"
-                    class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-800"
+                    class="rounded-full border border-[#E7E0D6] bg-white px-4 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#1F3A32]"
                   >
                     Inspection
                   </a>
                 </div>
               </div>
             } @empty {
-              <p class="text-xs text-slate-500">No departures scheduled for {{ r.date }}.</p>
+              <p class="text-xs text-[#57534E]">No departures scheduled for {{ r.date }}.</p>
             }
           </div>
         </mat-card>

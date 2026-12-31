@@ -13,37 +13,37 @@ type AuthMode = 'otp' | 'password';
   selector: 'app-login-page',
   imports: [FormsModule, RouterLink],
   template: `
-    <div class="min-h-screen bg-stone-50 text-stone-900">
-      <header class="border-b border-stone-200 bg-white">
+    <div class="min-h-screen bg-[#FAF8F5] text-[#1C1917]">
+      <header class="border-b border-[#E7E0D6] bg-white/95 backdrop-blur-md">
         <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <a routerLink="/" class="font-serif text-xl font-semibold tracking-tight text-stone-900">
+          <a routerLink="/" class="font-display text-2xl font-semibold tracking-tight text-[#1C1917]">
             Haven &amp; Hearth
           </a>
-          <a routerLink="/" class="text-sm font-medium text-stone-600 hover:text-stone-900">
-            Explore Stays
+          <a routerLink="/" class="rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-4 py-1.5 text-xs font-semibold text-[#1F3A32] transition hover:border-[#1F3A32]">
+            Explore Stays →
           </a>
         </div>
       </header>
 
       <main class="flex min-h-[calc(100vh-4.5rem)] items-center justify-center p-4">
-        <div class="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-          <p class="text-xs font-semibold uppercase tracking-widest text-amber-800">Account Sign In</p>
-          <h1 class="mt-1 font-serif text-2xl font-semibold text-stone-900">Sign In to Haven &amp; Hearth</h1>
-          <p class="mt-1 text-xs text-stone-600">
+        <div class="w-full max-w-md rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-luxury sm:p-7">
+          <p class="eyebrow-luxury text-[#B4653E]">Account Sign In</p>
+          <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917]">Sign In to Haven &amp; Hearth</h1>
+          <p class="mt-1 text-xs leading-relaxed text-[#57534E]">
             Guests and Caretakers sign in via Mobile OTP. Homeowners and Super Admins use email &amp; password.
           </p>
 
           @if (auth.user(); as currentUser) {
-            <div class="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900" data-testid="already-signed-in-banner">
+            <div class="mt-4 rounded-xl border border-[#15803D]/25 bg-emerald-50/70 p-3.5 text-xs text-[#15803D]" data-testid="already-signed-in-banner">
               <p>
                 Signed in as <strong>{{ currentUser.fullName }}</strong> ({{ currentUser.role }}).
               </p>
-              <div class="mt-2 flex flex-wrap gap-2">
+              <div class="mt-2.5 flex flex-wrap gap-2">
                 <button
                   type="button"
                   (click)="continueToWorkspace()"
                   data-testid="login-continue-workspace-btn"
-                  class="rounded-lg bg-emerald-800 px-3 py-1.5 font-semibold text-white hover:bg-emerald-900"
+                  class="rounded-full bg-[#1F3A32] px-4 py-1.5 font-semibold text-[#FAF8F5] transition hover:bg-[#162B25]"
                 >
                   Open Workspace
                 </button>
@@ -51,7 +51,7 @@ type AuthMode = 'otp' | 'password';
                   type="button"
                   (click)="signOutCurrent()"
                   data-testid="login-switch-account-btn"
-                  class="rounded-lg border border-emerald-300 px-3 py-1.5 font-semibold text-emerald-900 hover:bg-emerald-100"
+                  class="rounded-full border border-[#15803D]/30 bg-white px-4 py-1.5 font-semibold text-[#15803D] transition hover:bg-[#FAF8F5]"
                 >
                   Sign Out
                 </button>
@@ -59,16 +59,15 @@ type AuthMode = 'otp' | 'password';
             </div>
           }
 
-          <div class="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1 text-xs font-semibold">
+          <div class="mt-5 grid grid-cols-2 gap-1 rounded-full border border-[#E7E0D6] bg-[#FAF8F5] p-1 text-xs font-semibold">
             <button
               type="button"
               (click)="switchMode('otp')"
               data-testid="login-tab-otp"
-              class="rounded-lg py-2 transition"
-              [class.bg-white]="mode() === 'otp'"
-              [class.text-stone-900]="mode() === 'otp'"
-              [class.shadow-xs]="mode() === 'otp'"
-              [class.text-stone-600]="mode() !== 'otp'"
+              class="rounded-full py-2 transition"
+              [class.bg-[#1F3A32]]="mode() === 'otp'"
+              [class.text-[#FAF8F5]]="mode() === 'otp'"
+              [class.text-[#57534E]]="mode() !== 'otp'"
             >
               Mobile OTP
             </button>
@@ -76,18 +75,17 @@ type AuthMode = 'otp' | 'password';
               type="button"
               (click)="switchMode('password')"
               data-testid="login-tab-password"
-              class="rounded-lg py-2 transition"
-              [class.bg-white]="mode() === 'password'"
-              [class.text-stone-900]="mode() === 'password'"
-              [class.shadow-xs]="mode() === 'password'"
-              [class.text-stone-600]="mode() !== 'password'"
+              class="rounded-full py-2 transition"
+              [class.bg-[#1F3A32]]="mode() === 'password'"
+              [class.text-[#FAF8F5]]="mode() === 'password'"
+              [class.text-[#57534E]]="mode() !== 'password'"
             >
               Email &amp; Password
             </button>
           </div>
 
           @if (errorMsg()) {
-            <div class="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert" data-testid="login-error">
+            <div class="mt-4 rounded-xl border border-[#B91C1C]/30 bg-red-50/80 p-3 text-sm text-[#B91C1C]" role="alert" data-testid="login-error">
               {{ errorMsg() }}
             </div>
           }
@@ -95,7 +93,7 @@ type AuthMode = 'otp' | 'password';
           @if (mode() === 'otp') {
             <form (ngSubmit)="otpSent() ? verifyOtp() : sendOtp()" class="mt-5 flex flex-col gap-4">
               <div>
-                <label for="login-phone" class="block text-xs font-semibold uppercase text-stone-500">
+                <label for="login-phone" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
                   Mobile Number
                 </label>
                 <input
@@ -106,12 +104,12 @@ type AuthMode = 'otp' | 'password';
                   placeholder="+919876543210"
                   required
                   data-testid="login-phone-input"
-                  class="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm outline-none focus:border-amber-800"
+                  class="luxury-input tabular-nums mt-1.5 w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
               @if (otpSent()) {
                 <div>
-                  <label for="login-otp" class="block text-xs font-semibold uppercase text-stone-500">
+                  <label for="login-otp" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
                     6-Digit OTP
                   </label>
                   <input
@@ -121,7 +119,7 @@ type AuthMode = 'otp' | 'password';
                     [(ngModel)]="otp"
                     required
                     data-testid="login-otp-input"
-                    class="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm outline-none focus:border-amber-800"
+                    class="luxury-input tabular-nums mt-1.5 w-full px-3.5 py-2.5 text-sm"
                   />
                 </div>
               }
@@ -129,7 +127,7 @@ type AuthMode = 'otp' | 'password';
                 type="submit"
                 [disabled]="submitting()"
                 data-testid="login-otp-submit"
-                class="w-full rounded-xl bg-amber-800 py-2.5 text-sm font-semibold text-white transition hover:bg-amber-900 disabled:opacity-50"
+                class="w-full rounded-full bg-[#1F3A32] py-3 text-sm font-semibold text-[#FAF8F5] transition hover:bg-[#162B25] disabled:opacity-50"
               >
                 {{ submitting() ? 'Please wait...' : otpSent() ? 'Verify OTP' : 'Send OTP' }}
               </button>
@@ -137,7 +135,7 @@ type AuthMode = 'otp' | 'password';
           } @else {
             <form (ngSubmit)="submitPassword()" class="mt-5 flex flex-col gap-4">
               <div>
-                <label for="login-email" class="block text-xs font-semibold uppercase text-stone-500">
+                <label for="login-email" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
                   Email Address
                 </label>
                 <input
@@ -147,11 +145,11 @@ type AuthMode = 'otp' | 'password';
                   [(ngModel)]="email"
                   required
                   data-testid="login-email-input"
-                  class="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+                  class="luxury-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
-                <label for="login-password" class="block text-xs font-semibold uppercase text-stone-500">
+                <label for="login-password" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
                   Password
                 </label>
                 <input
@@ -161,14 +159,14 @@ type AuthMode = 'otp' | 'password';
                   [(ngModel)]="password"
                   required
                   data-testid="login-password-input"
-                  class="mt-1 w-full rounded-xl border border-stone-300 px-3 py-2 text-sm outline-none focus:border-stone-900"
+                  class="luxury-input mt-1.5 w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
               <button
                 type="submit"
                 [disabled]="submitting()"
                 data-testid="login-password-submit"
-                class="w-full rounded-xl bg-stone-900 py-2.5 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:opacity-50"
+                class="w-full rounded-full bg-[#1F3A32] py-3 text-sm font-semibold text-[#FAF8F5] transition hover:bg-[#162B25] disabled:opacity-50"
               >
                 {{ submitting() ? 'Signing in...' : 'Sign In' }}
               </button>

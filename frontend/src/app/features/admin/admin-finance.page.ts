@@ -19,48 +19,50 @@ import { AdminApiService } from './admin-api.service';
   selector: 'app-admin-finance',
   imports: [FormsModule, MatCardModule, MatButtonModule, MatTabsModule, InrCurrencyPipe],
   template: `
-    <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-      <div class="flex flex-wrap items-end justify-between gap-4">
+    <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
+      <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[#E7E0D6] pb-5">
         <div>
-          <h1 class="text-2xl font-semibold text-slate-900">Finance Ledger, Settlements &amp; GSTR-8</h1>
-          <p class="text-sm text-slate-600">Append-only homeowner payouts, sequential FY GST invoices, and Section 52 0.5% TCS exports.</p>
+          <p class="eyebrow-luxury text-[#B4653E]">India GST ECO &amp; Settlements</p>
+          <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Finance Ledger, Settlements &amp; GSTR-8</h1>
+          <p class="mt-1 text-sm text-[#57534E]">Append-only homeowner payouts, sequential FY GST invoices, and Section 52 0.5% TCS exports.</p>
         </div>
 
         <div class="flex items-end gap-3">
           <div>
-            <label for="fin-month" class="block text-[11px] font-semibold uppercase text-slate-500">Tax / Payout Month</label>
+            <label for="fin-month" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Tax / Payout Month</label>
             <input
               id="fin-month"
               type="month"
               [(ngModel)]="selectedMonth"
               (ngModelChange)="loadAll()"
-              class="mt-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              class="luxury-input tabular-nums mt-1 bg-white px-3 py-2 text-sm"
             />
           </div>
         </div>
       </div>
 
       @if (feedback()) {
-        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{{ feedback() }}</div>
+        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-sm text-[#15803D]">{{ feedback() }}</div>
       }
       @if (errorMsg()) {
-        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ errorMsg() }}</div>
+        <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-sm text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
       }
 
       @if (settleTarget(); as target) {
         <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/55 p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           data-testid="settle-modal"
         >
-          <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h2 class="text-lg font-semibold text-slate-900">Settle Payout · {{ target.bookingCode }}</h2>
-            <p class="mt-1 text-xs text-slate-600">
-              Owner: {{ target.ownerName }} · Net Payout: <strong>{{ target.netOwnerPayout | inr:2 }}</strong>
+          <div class="w-full max-w-md rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-xl">
+            <p class="eyebrow-luxury text-[#B4653E]">Bank Remittance</p>
+            <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Settle Payout · {{ target.bookingCode }}</h2>
+            <p class="mt-1 text-xs text-[#57534E]">
+              Owner: <strong class="text-[#1C1917]">{{ target.ownerName }}</strong> · Net Payout: <strong class="tabular-nums text-[#15803D]">{{ target.netOwnerPayout | inr:2 }}</strong>
             </p>
             <div class="mt-4">
-              <label for="settle-utr" class="block text-[11px] font-semibold uppercase text-slate-500">
+              <label for="settle-utr" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
                 Bank UTR / NEFT Settlement Reference
               </label>
               <input
@@ -69,7 +71,7 @@ import { AdminApiService } from './admin-api.service';
                 [(ngModel)]="settleRef"
                 placeholder="e.g. NEFT-2026-009182"
                 data-testid="settle-utr-input"
-                class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                class="luxury-input mt-1 w-full px-3.5 py-2 text-sm"
               />
             </div>
             <div class="mt-5 flex justify-end gap-3">
@@ -78,6 +80,7 @@ import { AdminApiService } from './admin-api.service';
                 type="button"
                 (click)="settleTarget.set(null)"
                 data-testid="abort-settle-btn"
+                class="!rounded-full"
               >
                 Cancel
               </button>
@@ -88,6 +91,7 @@ import { AdminApiService } from './admin-api.service';
                 [disabled]="busy() || !settleRef.trim()"
                 (click)="confirmSettle()"
                 data-testid="confirm-settle-btn"
+                class="!rounded-full"
               >
                 {{ busy() ? 'Settling...' : 'Confirm Settlement' }}
               </button>
@@ -98,37 +102,37 @@ import { AdminApiService } from './admin-api.service';
 
       @if (loading()) {
         <div class="space-y-3">
-          <div class="h-14 animate-pulse rounded-xl bg-slate-200"></div>
-          <div class="h-44 animate-pulse rounded-xl bg-slate-200"></div>
+          <div class="h-14 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
+          <div class="h-44 animate-pulse rounded-2xl bg-[#F2ECE4]"></div>
         </div>
       } @else {
         <mat-tab-group>
           <mat-tab label="Payout Ledger">
-            <mat-card class="mt-4 w-full min-w-0 max-w-full overflow-x-auto p-4">
+            <mat-card class="luxury-card mt-5 w-full min-w-0 max-w-full overflow-x-auto p-5">
               <table class="w-full text-left text-xs">
-                <thead class="border-b border-slate-200 uppercase text-slate-500">
+                <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                   <tr>
-                    <th class="py-2 pr-3">Booking</th>
-                    <th class="py-2 pr-3">Owner / Property</th>
-                    <th class="py-2 pr-3">Entry</th>
-                    <th class="py-2 pr-3 text-right">Fee + GST</th>
-                    <th class="py-2 pr-3 text-right">TCS</th>
-                    <th class="py-2 pr-3 text-right">Net Payout</th>
-                    <th class="py-2 pr-3">Settlement</th>
-                    <th class="py-2">Action</th>
+                    <th class="px-2 py-2.5">Booking</th>
+                    <th class="px-2 py-2.5">Owner / Property</th>
+                    <th class="px-2 py-2.5">Entry</th>
+                    <th class="px-2 py-2.5 text-right">Fee + GST</th>
+                    <th class="px-2 py-2.5 text-right">TCS</th>
+                    <th class="px-2 py-2.5 text-right">Net Payout</th>
+                    <th class="px-2 py-2.5">Settlement</th>
+                    <th class="px-2 py-2.5">Action</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-[#E7E0D6]">
                   @for (e of ledger(); track e.id) {
-                    <tr>
-                      <td class="py-2.5 pr-3 font-semibold">{{ e.bookingCode }}</td>
-                      <td class="py-2.5 pr-3">{{ e.ownerName }}<br /><span class="text-slate-500">{{ e.propertyName }}</span></td>
-                      <td class="py-2.5 pr-3">{{ e.entryType }}</td>
-                      <td class="py-2.5 pr-3 text-right">{{ sumInr(e.platformCommission, e.gstOnCommission) | inr:2 }}</td>
-                      <td class="py-2.5 pr-3 text-right">{{ e.tcsDeducted | inr:2 }}</td>
-                      <td class="py-2.5 pr-3 text-right font-semibold">{{ e.netOwnerPayout | inr:2 }}</td>
-                      <td class="py-2.5 pr-3">{{ e.settlementStatus }} {{ e.settlementReference ? '(' + e.settlementReference + ')' : '' }}</td>
-                      <td class="py-2.5">
+                    <tr class="hover:bg-[#FAF8F5]/70">
+                      <td class="tabular-nums px-2 py-3 font-semibold text-[#1C1917]">{{ e.bookingCode }}</td>
+                      <td class="px-2 py-3">{{ e.ownerName }}<br /><span class="text-[#57534E]">{{ e.propertyName }}</span></td>
+                      <td class="px-2 py-3">{{ e.entryType }}</td>
+                      <td class="tabular-nums px-2 py-3 text-right">{{ sumInr(e.platformCommission, e.gstOnCommission) | inr:2 }}</td>
+                      <td class="tabular-nums px-2 py-3 text-right">{{ e.tcsDeducted | inr:2 }}</td>
+                      <td class="tabular-nums px-2 py-3 text-right font-semibold text-[#1C1917]">{{ e.netOwnerPayout | inr:2 }}</td>
+                      <td class="px-2 py-3">{{ e.settlementStatus }} {{ e.settlementReference ? '(' + e.settlementReference + ')' : '' }}</td>
+                      <td class="px-2 py-3">
                         @if (e.settlementStatus === 'PENDING') {
                           <button
                             mat-stroked-button
@@ -136,6 +140,7 @@ import { AdminApiService } from './admin-api.service';
                             (click)="settle(e)"
                             [disabled]="busy()"
                             data-testid="admin-settle-btn"
+                            class="!rounded-full"
                           >
                             Mark Settled
                           </button>
@@ -144,7 +149,7 @@ import { AdminApiService } from './admin-api.service';
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="8" class="py-6 text-center text-slate-500">No ledger rows in selected month.</td>
+                      <td colspan="8" class="py-8 text-center text-[#57534E]">No ledger rows in selected month.</td>
                     </tr>
                   }
                 </tbody>
@@ -153,63 +158,63 @@ import { AdminApiService } from './admin-api.service';
           </mat-tab>
 
           <mat-tab label="Monthly GSTR-8 (Section 52)">
-            <div class="mt-4 space-y-4">
+            <div class="mt-5 space-y-5">
               <div class="flex flex-wrap items-center justify-between gap-3">
-                <h2 class="text-lg font-medium text-slate-900">GSTR-8 Summary ({{ selectedMonth }})</h2>
-                <button mat-flat-button color="primary" type="button" (click)="downloadGstr8Csv()" data-testid="gstr8-csv-btn">
+                <h2 class="tabular-nums font-display text-2xl font-semibold text-[#1C1917]">GSTR-8 Summary ({{ selectedMonth }})</h2>
+                <button mat-flat-button color="primary" type="button" (click)="downloadGstr8Csv()" data-testid="gstr8-csv-btn" class="!rounded-full">
                   Export GSTR-8 CSV
                 </button>
               </div>
 
               @if (gstr8(); as g) {
                 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                  <mat-card class="p-4">
-                    <span class="text-xs uppercase text-slate-500">Section 52 Supplies</span>
-                    <p class="mt-1 text-xl font-semibold">{{ g.totalTaxableSupplies | inr:2 }}</p>
+                  <mat-card class="luxury-card p-4">
+                    <span class="eyebrow-luxury text-[10px]">Section 52 Supplies</span>
+                    <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#1C1917]">{{ g.totalTaxableSupplies | inr:2 }}</p>
                   </mat-card>
-                  <mat-card class="p-4">
-                    <span class="text-xs uppercase text-slate-500">IGST TCS (0.5%)</span>
-                    <p class="mt-1 text-xl font-semibold">{{ g.totalIgstTcs | inr:2 }}</p>
+                  <mat-card class="luxury-card p-4">
+                    <span class="eyebrow-luxury text-[10px]">IGST TCS (0.5%)</span>
+                    <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#1C1917]">{{ g.totalIgstTcs | inr:2 }}</p>
                   </mat-card>
-                  <mat-card class="p-4">
-                    <span class="text-xs uppercase text-slate-500">CGST TCS (0.25%)</span>
-                    <p class="mt-1 text-xl font-semibold">{{ g.totalCgstTcs | inr:2 }}</p>
+                  <mat-card class="luxury-card p-4">
+                    <span class="eyebrow-luxury text-[10px]">CGST TCS (0.25%)</span>
+                    <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#1C1917]">{{ g.totalCgstTcs | inr:2 }}</p>
                   </mat-card>
-                  <mat-card class="p-4">
-                    <span class="text-xs uppercase text-slate-500">SGST TCS (0.25%)</span>
-                    <p class="mt-1 text-xl font-semibold">{{ g.totalSgstTcs | inr:2 }}</p>
+                  <mat-card class="luxury-card p-4">
+                    <span class="eyebrow-luxury text-[10px]">SGST TCS (0.25%)</span>
+                    <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#1C1917]">{{ g.totalSgstTcs | inr:2 }}</p>
                   </mat-card>
-                  <mat-card class="p-4">
-                    <span class="text-xs uppercase text-slate-500">Total TCS Collected</span>
-                    <p class="mt-1 text-xl font-semibold text-emerald-700" data-testid="gstr8-total-tcs">{{ g.totalTcsDeducted | inr:2 }}</p>
+                  <mat-card class="luxury-card p-4">
+                    <span class="eyebrow-luxury text-[10px]">Total TCS Collected</span>
+                    <p class="tabular-nums mt-1.5 font-display text-2xl font-semibold text-[#15803D]" data-testid="gstr8-total-tcs">{{ g.totalTcsDeducted | inr:2 }}</p>
                   </mat-card>
                 </div>
 
-                <mat-card class="w-full min-w-0 max-w-full overflow-x-auto p-4">
+                <mat-card class="luxury-card w-full min-w-0 max-w-full overflow-x-auto p-5">
                   <table class="w-full text-left text-xs">
-                    <thead class="border-b border-slate-200 uppercase text-slate-500">
+                    <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                       <tr>
-                        <th class="py-2 pr-3">Owner GSTIN</th>
-                        <th class="py-2 pr-3">Property</th>
-                        <th class="py-2 pr-3">Booking</th>
-                        <th class="py-2 pr-3">Type</th>
-                        <th class="py-2 pr-3 text-right">Net Taxable</th>
-                        <th class="py-2 pr-3 text-right">Total TCS</th>
+                        <th class="px-2 py-2.5">Owner GSTIN</th>
+                        <th class="px-2 py-2.5">Property</th>
+                        <th class="px-2 py-2.5">Booking</th>
+                        <th class="px-2 py-2.5">Type</th>
+                        <th class="px-2 py-2.5 text-right">Net Taxable</th>
+                        <th class="px-2 py-2.5 text-right">Total TCS</th>
                       </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100">
+                    <tbody class="divide-y divide-[#E7E0D6]">
                       @for (r of g.rows; track r.bookingCode + r.entryType) {
-                        <tr>
-                          <td class="py-2 pr-3 font-mono">{{ r.ownerGstin || 'N/A' }}</td>
-                          <td class="py-2 pr-3">{{ r.propertyName }}</td>
-                          <td class="py-2 pr-3 font-semibold">{{ r.bookingCode }}</td>
-                          <td class="py-2 pr-3">{{ r.entryType }}</td>
-                          <td class="py-2 pr-3 text-right">{{ r.netTaxableValue | inr:2 }}</td>
-                          <td class="py-2 pr-3 text-right font-semibold">{{ r.totalTcsAmount | inr:2 }}</td>
+                        <tr class="hover:bg-[#FAF8F5]/70">
+                          <td class="px-2 py-2.5 font-mono text-[#57534E]">{{ r.ownerGstin || 'N/A' }}</td>
+                          <td class="px-2 py-2.5">{{ r.propertyName }}</td>
+                          <td class="tabular-nums px-2 py-2.5 font-semibold text-[#1C1917]">{{ r.bookingCode }}</td>
+                          <td class="px-2 py-2.5">{{ r.entryType }}</td>
+                          <td class="tabular-nums px-2 py-2.5 text-right">{{ r.netTaxableValue | inr:2 }}</td>
+                          <td class="tabular-nums px-2 py-2.5 text-right font-semibold text-[#1C1917]">{{ r.totalTcsAmount | inr:2 }}</td>
                         </tr>
                       } @empty {
                         <tr>
-                          <td colspan="6" class="py-6 text-center text-slate-500">No Section 52 registered entries in {{ g.month }}.</td>
+                          <td colspan="6" class="py-8 text-center text-[#57534E]">No Section 52 registered entries in {{ g.month }}.</td>
                         </tr>
                       }
                     </tbody>
@@ -220,36 +225,37 @@ import { AdminApiService } from './admin-api.service';
           </mat-tab>
 
           <mat-tab label="Sequential FY Invoices">
-            <mat-card class="mt-4 w-full min-w-0 max-w-full overflow-x-auto p-4">
+            <mat-card class="luxury-card mt-5 w-full min-w-0 max-w-full overflow-x-auto p-5">
               <table class="w-full text-left text-xs">
-                <thead class="border-b border-slate-200 uppercase text-slate-500">
+                <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                   <tr>
-                    <th class="py-2 pr-3">Invoice #</th>
-                    <th class="py-2 pr-3">FY</th>
-                    <th class="py-2 pr-3">Booking</th>
-                    <th class="py-2 pr-3">Type</th>
-                    <th class="py-2 pr-3 text-right">Taxable</th>
-                    <th class="py-2 pr-3 text-right">GST</th>
-                    <th class="py-2 pr-3 text-right">Total</th>
-                    <th class="py-2">PDF</th>
+                    <th class="px-2 py-2.5">Invoice #</th>
+                    <th class="px-2 py-2.5">FY</th>
+                    <th class="px-2 py-2.5">Booking</th>
+                    <th class="px-2 py-2.5">Type</th>
+                    <th class="px-2 py-2.5 text-right">Taxable</th>
+                    <th class="px-2 py-2.5 text-right">GST</th>
+                    <th class="px-2 py-2.5 text-right">Total</th>
+                    <th class="px-2 py-2.5">PDF</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-[#E7E0D6]">
                   @for (inv of invoices(); track inv.id) {
-                    <tr>
-                      <td class="py-2 pr-3 font-mono font-semibold">{{ inv.invoiceNumber }}</td>
-                      <td class="py-2 pr-3">{{ inv.financialYear }}</td>
-                      <td class="py-2 pr-3">{{ inv.bookingCode }}</td>
-                      <td class="py-2 pr-3">{{ inv.invoiceType }}</td>
-                      <td class="py-2 pr-3 text-right">{{ inv.taxableAmount | inr:2 }}</td>
-                      <td class="py-2 pr-3 text-right">{{ inv.gstAmount | inr:2 }}</td>
-                      <td class="py-2 pr-3 text-right font-semibold">{{ inv.totalAmount | inr:2 }}</td>
-                      <td class="py-2">
+                    <tr class="hover:bg-[#FAF8F5]/70">
+                      <td class="px-2 py-2.5 font-mono font-semibold text-[#1C1917]">{{ inv.invoiceNumber }}</td>
+                      <td class="tabular-nums px-2 py-2.5">{{ inv.financialYear }}</td>
+                      <td class="tabular-nums px-2 py-2.5">{{ inv.bookingCode }}</td>
+                      <td class="px-2 py-2.5">{{ inv.invoiceType }}</td>
+                      <td class="tabular-nums px-2 py-2.5 text-right">{{ inv.taxableAmount | inr:2 }}</td>
+                      <td class="tabular-nums px-2 py-2.5 text-right">{{ inv.gstAmount | inr:2 }}</td>
+                      <td class="tabular-nums px-2 py-2.5 text-right font-semibold text-[#1C1917]">{{ inv.totalAmount | inr:2 }}</td>
+                      <td class="px-2 py-2.5">
                         <button
                           mat-stroked-button
                           type="button"
                           (click)="downloadInvoicePdf(inv.id, inv.invoiceNumber)"
                           data-testid="admin-invoice-pdf-btn"
+                          class="!rounded-full"
                         >
                           PDF
                         </button>
@@ -257,7 +263,7 @@ import { AdminApiService } from './admin-api.service';
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="8" class="py-6 text-center text-slate-500">No invoices generated in this period.</td>
+                      <td colspan="8" class="py-8 text-center text-[#57534E]">No invoices generated in this period.</td>
                     </tr>
                   }
                 </tbody>

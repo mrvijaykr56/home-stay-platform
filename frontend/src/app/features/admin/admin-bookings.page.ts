@@ -20,29 +20,31 @@ import { AdminApiService } from './admin-api.service';
   selector: 'app-admin-bookings',
   imports: [FormsModule, MatCardModule, MatButtonModule, InrCurrencyPipe],
   template: `
-    <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-      <div>
-        <h1 class="text-2xl font-semibold text-slate-900">Unified Bookings, Manual WhatsApp &amp; Caretakers</h1>
-        <p class="text-sm text-slate-600">Create source-aware 60–360 min WhatsApp holds, manage cancellations, and assign property caretakers.</p>
+    <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
+      <div class="border-b border-[#E7E0D6] pb-5">
+        <p class="eyebrow-luxury text-[#B4653E]">Concierge Desk &amp; Staff Assignment</p>
+        <h1 class="mt-1 font-display text-3xl font-semibold text-[#1C1917] sm:text-4xl">Unified Bookings, Manual WhatsApp &amp; Caretakers</h1>
+        <p class="mt-1 text-sm text-[#57534E]">Create source-aware 60–360 min WhatsApp holds, manage cancellations, and assign property caretakers.</p>
       </div>
 
       @if (feedback()) {
-        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{{ feedback() }}</div>
+        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-sm text-[#15803D]">{{ feedback() }}</div>
       }
       @if (errorMsg()) {
-        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{{ errorMsg() }}</div>
+        <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-sm text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
       }
 
       @if (confirmCancelCode(); as cancelTarget) {
         <div
-          class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/55 p-4 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           data-testid="cancel-confirm-modal"
         >
-          <div class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h2 class="text-lg font-semibold text-slate-900">Cancel Reservation {{ cancelTarget }}?</h2>
-            <p class="mt-2 text-sm text-slate-600">
+          <div class="w-full max-w-md rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-xl">
+            <p class="eyebrow-luxury text-[#B91C1C]">Confirm Action</p>
+            <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Cancel Reservation {{ cancelTarget }}?</h2>
+            <p class="mt-2 text-sm text-[#57534E]">
               This will release Leaf-Unit availability blocks, calculate the cancellation refund tier, and append a compensating payout ledger entry.
             </p>
             <div class="mt-5 flex justify-end gap-3">
@@ -51,6 +53,7 @@ import { AdminApiService } from './admin-api.service';
                 type="button"
                 (click)="confirmCancelCode.set(null)"
                 data-testid="abort-cancel-btn"
+                class="!rounded-full"
               >
                 Keep Booking
               </button>
@@ -61,6 +64,7 @@ import { AdminApiService } from './admin-api.service';
                 [disabled]="busy()"
                 (click)="executeCancelBooking()"
                 data-testid="confirm-cancel-btn"
+                class="!rounded-full"
               >
                 {{ busy() ? 'Cancelling...' : 'Confirm Cancellation' }}
               </button>
@@ -70,16 +74,16 @@ import { AdminApiService } from './admin-api.service';
       }
 
       <div class="grid min-w-0 gap-6 lg:grid-cols-3">
-        <mat-card class="min-w-0 max-w-full p-5 lg:col-span-2">
+        <mat-card class="luxury-card min-w-0 max-w-full p-5 sm:p-6 lg:col-span-2">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 class="text-lg font-medium text-slate-900">Unified Reservations ({{ bookings().length }})</h2>
+            <h2 class="font-display text-2xl font-semibold text-[#1C1917]">Unified Reservations ({{ bookings().length }})</h2>
             <div class="flex flex-wrap items-center gap-2 text-xs">
               <select
                 [(ngModel)]="filterPropertyId"
                 (ngModelChange)="loadBookings()"
                 aria-label="Filter by property"
                 data-testid="bookings-filter-property"
-                class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                class="luxury-input bg-white px-3 py-1.5"
               >
                 <option value="">All Properties</option>
                 @for (p of properties(); track p.id) {
@@ -91,7 +95,7 @@ import { AdminApiService } from './admin-api.service';
                 (ngModelChange)="loadBookings()"
                 aria-label="Filter by status"
                 data-testid="bookings-filter-status"
-                class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                class="luxury-input bg-white px-3 py-1.5"
               >
                 <option value="">All Statuses</option>
                 <option value="PENDING">PENDING</option>
@@ -101,62 +105,62 @@ import { AdminApiService } from './admin-api.service';
                 <option value="CANCELLED">CANCELLED</option>
                 <option value="EXPIRED">EXPIRED</option>
               </select>
-              <button mat-stroked-button type="button" (click)="loadBookings()">Refresh</button>
+              <button mat-stroked-button type="button" (click)="loadBookings()" class="!rounded-full">Refresh</button>
             </div>
           </div>
 
           @if (loadingBookings()) {
-            <div class="mt-4 space-y-2">
-              <div class="h-10 animate-pulse rounded bg-slate-200"></div>
-              <div class="h-10 animate-pulse rounded bg-slate-200"></div>
-              <div class="h-10 animate-pulse rounded bg-slate-200"></div>
+            <div class="mt-4 space-y-2.5">
+              <div class="h-10 animate-pulse rounded-xl bg-[#F2ECE4]"></div>
+              <div class="h-10 animate-pulse rounded-xl bg-[#F2ECE4]"></div>
+              <div class="h-10 animate-pulse rounded-xl bg-[#F2ECE4]"></div>
             </div>
           } @else {
             <div class="mt-4 w-full min-w-0 overflow-x-auto">
               <table class="w-full text-left text-xs">
-                <thead class="border-b border-slate-200 uppercase text-slate-500">
+                <thead class="border-b border-[#E7E0D6] bg-[#FAF8F5] text-[10px] uppercase tracking-wider text-[#57534E]">
                   <tr>
-                    <th class="py-2 pr-3">Code</th>
-                    <th class="py-2 pr-3">Property / Unit</th>
-                    <th class="py-2 pr-3">Guest</th>
-                    <th class="py-2 pr-3">Stay</th>
-                    <th class="py-2 pr-3">Source / TTL</th>
-                    <th class="py-2 pr-3">Status</th>
-                    <th class="py-2 pr-3 text-right">Amount</th>
-                    <th class="py-2">Actions</th>
+                    <th class="px-2 py-2.5">Code</th>
+                    <th class="px-2 py-2.5">Property / Unit</th>
+                    <th class="px-2 py-2.5">Guest</th>
+                    <th class="px-2 py-2.5">Stay</th>
+                    <th class="px-2 py-2.5">Source / TTL</th>
+                    <th class="px-2 py-2.5">Status</th>
+                    <th class="px-2 py-2.5 text-right">Amount</th>
+                    <th class="px-2 py-2.5">Actions</th>
                   </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
+                <tbody class="divide-y divide-[#E7E0D6]">
                   @for (b of bookings(); track b.bookingId) {
-                    <tr>
-                      <td class="py-2.5 pr-3 font-semibold text-slate-900">{{ b.bookingCode }}</td>
-                      <td class="py-2.5 pr-3">{{ b.propertyName }}<br /><span class="text-slate-500">{{ b.unitName }}</span></td>
-                      <td class="py-2.5 pr-3">{{ b.guestName }}<br /><span class="text-slate-500">{{ b.guestPhone }}</span></td>
-                      <td class="py-2.5 pr-3">{{ b.checkIn }} → {{ b.checkOut }}</td>
-                      <td class="py-2.5 pr-3">
-                        {{ b.source }} ({{ b.holdTtlMinutes }}m)
+                    <tr class="hover:bg-[#FAF8F5]/70">
+                      <td class="tabular-nums px-2 py-3 font-semibold text-[#1C1917]">{{ b.bookingCode }}</td>
+                      <td class="px-2 py-3">{{ b.propertyName }}<br /><span class="text-[#57534E]">{{ b.unitName }}</span></td>
+                      <td class="px-2 py-3">{{ b.guestName }}<br /><span class="tabular-nums text-[#57534E]">{{ b.guestPhone }}</span></td>
+                      <td class="tabular-nums px-2 py-3">{{ b.checkIn }} → {{ b.checkOut }}</td>
+                      <td class="px-2 py-3">
+                        <span class="tabular-nums">{{ b.source }} ({{ b.holdTtlMinutes }}m)</span>
                         @if (b.paymentLinkUrl) {
                           <br />
                           <a
                             [href]="b.paymentLinkUrl"
                             target="_blank"
                             rel="noopener noreferrer"
-                            class="text-[11px] text-sky-700 underline"
+                            class="text-[11px] font-medium text-[#1F3A32] underline"
                           >
                             Pay Link
                           </a>
                           <button
                             type="button"
                             (click)="copyLink(b.paymentLinkUrl!)"
-                            class="ml-1.5 text-[11px] font-medium text-slate-600 hover:text-slate-900"
+                            class="ml-1.5 text-[11px] font-semibold text-[#B4653E] hover:underline"
                           >
                             Copy
                           </button>
                         }
                       </td>
-                      <td class="py-2.5 pr-3 font-medium">{{ b.status }}</td>
-                      <td class="py-2.5 pr-3 text-right font-semibold">{{ b.totalPayable | inr }}</td>
-                      <td class="py-2.5">
+                      <td class="px-2 py-3 font-semibold text-[#1C1917]">{{ b.status }}</td>
+                      <td class="tabular-nums px-2 py-3 text-right font-semibold text-[#1C1917]">{{ b.totalPayable | inr }}</td>
+                      <td class="px-2 py-3">
                         @if (b.status === 'PENDING' || b.status === 'CONFIRMED') {
                           <button
                             mat-stroked-button
@@ -165,6 +169,7 @@ import { AdminApiService } from './admin-api.service';
                             (click)="cancelBooking(b.bookingCode)"
                             [disabled]="busy()"
                             data-testid="admin-cancel-booking-btn"
+                            class="!rounded-full"
                           >
                             Cancel
                           </button>
@@ -173,7 +178,7 @@ import { AdminApiService } from './admin-api.service';
                     </tr>
                   } @empty {
                     <tr>
-                      <td colspan="8" class="py-6 text-center text-slate-500">No reservations found yet.</td>
+                      <td colspan="8" class="py-8 text-center text-[#57534E]">No reservations found yet.</td>
                     </tr>
                   }
                 </tbody>
@@ -183,19 +188,20 @@ import { AdminApiService } from './admin-api.service';
         </mat-card>
 
         <div class="min-w-0 space-y-6">
-          <mat-card class="min-w-0 max-w-full p-5">
-            <h2 class="text-lg font-medium text-slate-900">Manual WhatsApp Booking</h2>
-            <p class="mt-1 text-xs text-slate-600">Generates a 60–360 minute Leaf-Unit lock and Razorpay Payment Link.</p>
+          <mat-card class="luxury-card min-w-0 max-w-full p-5 sm:p-6">
+            <p class="eyebrow-luxury text-[#128C7E]">Concierge Desk</p>
+            <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Manual WhatsApp Booking</h2>
+            <p class="mt-1 text-xs text-[#57534E]">Generates a 60–360 minute Leaf-Unit lock and Razorpay Payment Link.</p>
 
             <form (ngSubmit)="createManual()" class="mt-4 space-y-3 text-xs">
               <div>
-                <label for="wa-prop" class="block font-semibold uppercase text-slate-500">Property</label>
+                <label for="wa-prop" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Property</label>
                 <select
                   id="wa-prop"
                   [(ngModel)]="selectedPropertyId"
                   (ngModelChange)="onPropertySelected()"
                   name="selectedPropertyId"
-                  class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  class="luxury-input mt-1 w-full px-3 py-2 text-sm"
                 >
                   @for (p of properties(); track p.id) {
                     <option [value]="p.id">{{ p.name }} ({{ p.city }})</option>
@@ -203,13 +209,13 @@ import { AdminApiService } from './admin-api.service';
                 </select>
               </div>
               <div>
-                <label for="wa-unit" class="block font-semibold uppercase text-slate-500">Unit</label>
+                <label for="wa-unit" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Unit</label>
                 <select
                   id="wa-unit"
                   [(ngModel)]="waForm.unitId"
                   name="unitId"
                   data-testid="manual-wa-unit"
-                  class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  class="luxury-input mt-1 w-full px-3 py-2 text-sm"
                 >
                   @for (u of units(); track u.id) {
                     <option [value]="u.id">{{ u.name }} ({{ u.unitType }})</option>
@@ -218,32 +224,32 @@ import { AdminApiService } from './admin-api.service';
               </div>
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div>
-                  <label for="wa-phone" class="block font-semibold uppercase text-slate-500">Guest Phone</label>
-                  <input id="wa-phone" type="tel" [(ngModel)]="waForm.guestPhone" name="guestPhone" required data-testid="manual-wa-phone" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+                  <label for="wa-phone" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Guest Phone</label>
+                  <input id="wa-phone" type="tel" [(ngModel)]="waForm.guestPhone" name="guestPhone" required data-testid="manual-wa-phone" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
                 </div>
                 <div>
-                  <label for="wa-name" class="block font-semibold uppercase text-slate-500">Guest Name</label>
-                  <input id="wa-name" type="text" [(ngModel)]="waForm.guestName" name="guestName" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+                  <label for="wa-name" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Guest Name</label>
+                  <input id="wa-name" type="text" [(ngModel)]="waForm.guestName" name="guestName" class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
                 </div>
               </div>
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div>
-                  <label for="wa-checkin" class="block font-semibold uppercase text-slate-500">Check-In</label>
-                  <input id="wa-checkin" type="date" [min]="minDate" [(ngModel)]="waForm.checkIn" name="checkIn" required data-testid="manual-wa-checkin" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+                  <label for="wa-checkin" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Check-In</label>
+                  <input id="wa-checkin" type="date" [min]="minDate" [(ngModel)]="waForm.checkIn" name="checkIn" required data-testid="manual-wa-checkin" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
                 </div>
                 <div>
-                  <label for="wa-checkout" class="block font-semibold uppercase text-slate-500">Check-Out</label>
-                  <input id="wa-checkout" type="date" [min]="waForm.checkIn || minDate" [(ngModel)]="waForm.checkOut" name="checkOut" required data-testid="manual-wa-checkout" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+                  <label for="wa-checkout" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Check-Out</label>
+                  <input id="wa-checkout" type="date" [min]="waForm.checkIn || minDate" [(ngModel)]="waForm.checkOut" name="checkOut" required data-testid="manual-wa-checkout" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
                 </div>
               </div>
               <div class="grid grid-cols-2 gap-2">
                 <div>
-                  <label for="wa-adults" class="block font-semibold uppercase text-slate-500">Adults</label>
-                  <input id="wa-adults" type="number" min="1" [(ngModel)]="waForm.adults" name="adults" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+                  <label for="wa-adults" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Adults</label>
+                  <input id="wa-adults" type="number" min="1" [(ngModel)]="waForm.adults" name="adults" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
                 </div>
                 <div>
-                  <label for="wa-ttl" class="block font-semibold uppercase text-slate-500">Hold TTL (60–360m)</label>
-                  <input id="wa-ttl" type="number" min="60" max="360" [(ngModel)]="waForm.holdTtlMinutes" name="holdTtlMinutes" data-testid="manual-wa-ttl" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+                  <label for="wa-ttl" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Hold TTL (60–360m)</label>
+                  <input id="wa-ttl" type="number" min="60" max="360" [(ngModel)]="waForm.holdTtlMinutes" name="holdTtlMinutes" data-testid="manual-wa-ttl" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
                 </div>
               </div>
 
@@ -253,20 +259,20 @@ import { AdminApiService } from './admin-api.service';
                 type="submit"
                 [disabled]="busy() || !waForm.unitId"
                 data-testid="manual-wa-submit"
-                class="w-full"
+                class="w-full !rounded-full"
               >
                 {{ busy() ? 'Creating Hold...' : 'Create WhatsApp Hold & Payment Link' }}
               </button>
             </form>
 
             @if (createdHold(); as ch) {
-              <div class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs" data-testid="manual-wa-payment-link">
-                <p class="font-semibold text-emerald-900">Hold {{ ch.bookingCode }} created ({{ ch.holdTtlMinutes }}m)</p>
+              <div class="mt-4 rounded-xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-xs" data-testid="manual-wa-payment-link">
+                <p class="font-semibold text-[#15803D]">Hold {{ ch.bookingCode }} created ({{ ch.holdTtlMinutes }}m)</p>
                 <a
                   [href]="ch.paymentLinkUrl || '#'"
                   target="_blank"
                   rel="noopener noreferrer"
-                  class="mt-1 block break-all font-mono text-emerald-800 underline"
+                  class="mt-1 block break-all font-mono text-[#1F3A32] underline"
                 >
                   {{ ch.paymentLinkUrl }}
                 </a>
@@ -274,7 +280,7 @@ import { AdminApiService } from './admin-api.service';
                   <button
                     type="button"
                     (click)="copyLink(ch.paymentLinkUrl!)"
-                    class="mt-2 rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white"
+                    class="mt-2.5 rounded-full bg-[#1F3A32] px-3.5 py-1 text-[11px] font-semibold text-[#FAF8F5]"
                   >
                     Copy Payment Link
                   </button>
@@ -283,15 +289,15 @@ import { AdminApiService } from './admin-api.service';
             }
           </mat-card>
 
-          <mat-card class="min-w-0 max-w-full p-5">
-            <h2 class="text-lg font-medium text-slate-900">Property Caretakers</h2>
+          <mat-card class="luxury-card min-w-0 max-w-full p-5 sm:p-6">
+            <h2 class="font-display text-2xl font-semibold text-[#1C1917]">Property Caretakers</h2>
             @if (caretakers().length > 0) {
               <div class="mt-3 space-y-2">
                 @for (ct of caretakers(); track ct.caretakerId) {
-                  <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-2.5 text-xs">
+                  <div class="flex items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-xs">
                     <div>
-                      <p class="font-medium text-slate-900">{{ ct.fullName }}</p>
-                      <p class="text-slate-500">{{ ct.phone }}</p>
+                      <p class="font-semibold text-[#1C1917]">{{ ct.fullName }}</p>
+                      <p class="tabular-nums text-[#57534E]">{{ ct.phone }}</p>
                     </div>
                     <button
                       mat-stroked-button
@@ -299,6 +305,7 @@ import { AdminApiService } from './admin-api.service';
                       type="button"
                       [disabled]="busy()"
                       (click)="unassignCaretaker(ct.caretakerId)"
+                      class="!rounded-full"
                     >
                       Remove
                     </button>
@@ -308,14 +315,14 @@ import { AdminApiService } from './admin-api.service';
             }
             <form (ngSubmit)="assignCaretaker()" class="mt-3 space-y-3 text-xs">
               <div>
-                <label for="ct-phone" class="block font-semibold uppercase text-slate-500">Caretaker Mobile</label>
-                <input id="ct-phone" type="tel" [(ngModel)]="caretakerPhone" name="caretakerPhone" required class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+                <label for="ct-phone" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Caretaker Mobile</label>
+                <input id="ct-phone" type="tel" [(ngModel)]="caretakerPhone" name="caretakerPhone" required class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
               </div>
               <div>
-                <label for="ct-name" class="block font-semibold uppercase text-slate-500">Caretaker Name</label>
-                <input id="ct-name" type="text" [(ngModel)]="caretakerName" name="caretakerName" class="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm" />
+                <label for="ct-name" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Caretaker Name</label>
+                <input id="ct-name" type="text" [(ngModel)]="caretakerName" name="caretakerName" class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
               </div>
-              <button mat-stroked-button type="submit" [disabled]="busy() || !selectedPropertyId" class="w-full">
+              <button mat-stroked-button type="submit" [disabled]="busy() || !selectedPropertyId" class="w-full !rounded-full">
                 Assign Caretaker to Property
               </button>
             </form>

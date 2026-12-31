@@ -18,34 +18,38 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
   selector: 'app-ops-checkout',
   imports: [FormsModule, MatCardModule, MatButtonModule, MatCheckboxModule, RouterLink],
   template: `
-    <div class="mx-auto max-w-2xl space-y-4 p-4">
-      <a routerLink="/ops/today" class="text-xs font-semibold text-slate-700">← Back to Today</a>
+    <div class="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
+      <a routerLink="/ops/today" class="inline-block text-xs font-semibold text-[#1F3A32] hover:underline">← Back to Today</a>
 
       @if (statusMsg()) {
-        <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">{{ statusMsg() }}</div>
+        <div class="rounded-2xl border border-[#15803D]/25 bg-emerald-50/80 p-3.5 text-xs font-medium text-[#15803D]">{{ statusMsg() }}</div>
       }
       @if (errorMsg()) {
-        <div class="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700" role="alert">{{ errorMsg() }}</div>
+        <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-xs font-medium text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
       }
 
       @if (detail(); as b) {
-        <mat-card class="p-4">
-          <p class="text-xs text-slate-600">{{ b.propertyName }} · {{ b.unitName }} · {{ b.guestName }} · Status: <strong>{{ b.status }}</strong></p>
+        <mat-card class="luxury-card p-4">
+          <p class="text-xs text-[#57534E]">
+            {{ b.propertyName }} · {{ b.unitName }} · <strong class="text-[#1C1917]">{{ b.guestName }}</strong> · Status:
+            <span class="ml-1 rounded-full bg-[#F2ECE4] px-2.5 py-0.5 text-[11px] font-semibold text-[#1F3A32]">{{ b.status }}</span>
+          </p>
         </mat-card>
 
         @if ((b.inspectionPhotos?.length ?? 0) > 0) {
-          <mat-card class="p-4">
-            <h2 class="text-sm font-semibold text-slate-800">Uploaded Inspection Photos ({{ b.inspectionPhotos!.length }})</h2>
-            <div class="mt-2 space-y-2">
+          <mat-card class="luxury-card p-5">
+            <h2 class="font-display text-xl font-semibold text-[#1C1917]">Uploaded Inspection Photos ({{ b.inspectionPhotos!.length }})</h2>
+            <div class="mt-3 space-y-2">
               @for (p of b.inspectionPhotos!; track p.photoId ?? p.objectKey) {
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 p-2 text-xs">
-                  <span class="truncate font-mono text-slate-700">{{ p.objectKey }}</span>
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-2.5 text-xs">
+                  <span class="truncate font-mono text-[#57534E]">{{ p.objectKey }}</span>
                   @if (p.photoId) {
                     <button
                       mat-stroked-button
                       type="button"
                       (click)="fetchInspectionSignedUrl(p.photoId)"
                       data-testid="ops-insp-signed-url-btn"
+                      class="!rounded-full"
                     >
                       5-min Signed URL
                     </button>
@@ -54,9 +58,9 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
               }
             </div>
             @if (photoSignedUrl(); as psig) {
-              <div class="mt-3 rounded-lg bg-slate-100 p-3 text-[11px] text-slate-700" data-testid="ops-insp-signed-url-box">
+              <div class="mt-3 rounded-xl border border-[#E7E0D6] bg-[#F2ECE4]/70 p-3 text-[11px] text-[#1C1917]" data-testid="ops-insp-signed-url-box">
                 <p class="font-semibold">Inspection Photo URL (Expires in {{ psig.expiresInSeconds }}s):</p>
-                <a [href]="psig.url" target="_blank" rel="noopener noreferrer" class="mt-1 inline-block break-all font-mono text-sky-700 underline">
+                <a [href]="psig.url" target="_blank" rel="noopener noreferrer" class="mt-1 inline-block break-all font-mono text-[#1F3A32] underline">
                   {{ psig.url }}
                 </a>
               </div>
@@ -65,8 +69,9 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
         }
       }
 
-      <mat-card class="p-4">
-        <h1 class="text-lg font-semibold text-slate-900">Checkout Inspection: {{ bookingCode() }}</h1>
+      <mat-card class="luxury-card p-5">
+        <p class="eyebrow-luxury text-[#B4653E]">Turnaround Readiness</p>
+        <h1 class="tabular-nums mt-1 font-display text-2xl font-semibold text-[#1C1917]">Checkout Inspection: {{ bookingCode() }}</h1>
         <form (ngSubmit)="submitCheckout()" class="mt-4 space-y-3 text-sm">
           <div class="flex flex-col gap-2">
             <mat-checkbox [(ngModel)]="form.roomCleaned" name="roomCleaned">All suites inspected &amp; housekeeping cleared</mat-checkbox>
@@ -74,18 +79,18 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
             <mat-checkbox [(ngModel)]="form.keysReturned" name="keysReturned">All Villa keys &amp; gate fobs returned</mat-checkbox>
           </div>
           <div>
-            <label for="ops-linen-count" class="block text-[11px] font-semibold uppercase text-slate-500">Fresh Linen Sets Count</label>
-            <input id="ops-linen-count" type="number" min="0" [(ngModel)]="form.linenCount" name="linenCount" class="mt-1 w-32 rounded-lg border border-slate-300 px-3 py-1.5 text-sm" />
+            <label for="ops-linen-count" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Fresh Linen Sets Count</label>
+            <input id="ops-linen-count" type="number" min="0" [(ngModel)]="form.linenCount" name="linenCount" class="luxury-input tabular-nums mt-1 w-32 px-3 py-1.5 text-sm" />
           </div>
           <mat-checkbox [(ngModel)]="form.damageReported" name="damageReported">Report property damage / security deposit hold</mat-checkbox>
           <div>
-            <label for="ops-damage-notes" class="block text-[11px] font-semibold uppercase text-slate-500">Turnover / Damage Notes</label>
-            <textarea id="ops-damage-notes" rows="2" [(ngModel)]="form.damageNotes" name="damageNotes" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"></textarea>
+            <label for="ops-damage-notes" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Turnover / Damage Notes</label>
+            <textarea id="ops-damage-notes" rows="2" [(ngModel)]="form.damageNotes" name="damageNotes" class="luxury-input mt-1 w-full px-3 py-1.5 text-sm"></textarea>
           </div>
           <div>
-            <label for="ops-insp-photo" class="block text-[11px] font-semibold uppercase text-slate-500">Inspection Photo (Offline Queue Supported)</label>
-            <input id="ops-insp-photo" type="file" accept="image/*" (change)="onPhotoSelected($event)" class="mt-1 block w-full text-xs" />
-            <button mat-stroked-button type="button" (click)="uploadPhoto()" [disabled]="!photoFile()" class="mt-2">
+            <label for="ops-insp-photo" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Inspection Photo (Offline Queue Supported)</label>
+            <input id="ops-insp-photo" type="file" accept="image/*" (change)="onPhotoSelected($event)" class="mt-1 block w-full text-xs text-[#57534E]" />
+            <button mat-stroked-button type="button" (click)="uploadPhoto()" [disabled]="!photoFile()" class="mt-2 !rounded-full">
               Upload Inspection Photo
             </button>
           </div>
@@ -96,7 +101,7 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
             type="submit"
             [disabled]="busy()"
             data-testid="ops-mark-checkout-btn"
-            class="w-full"
+            class="w-full !rounded-full"
           >
             Complete Checkout Inspection
           </button>
