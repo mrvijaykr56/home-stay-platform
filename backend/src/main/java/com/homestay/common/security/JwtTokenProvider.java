@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class JwtTokenProvider {
 
+	public static final String ISSUER = "homestay-platform";
 	private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 	private final SecretKey signingKey;
 	private final AuthProperties authProperties;
@@ -32,6 +33,8 @@ public class JwtTokenProvider {
 		Instant now = Instant.now();
 		Instant expiresAt = now.plus(authProperties.getAccessTtlMinutes(), ChronoUnit.MINUTES);
 		return Jwts.builder()
+				.issuer(ISSUER)
+				.id(UUID.randomUUID().toString())
 				.subject(user.getId().toString())
 				.claim("role", user.getRole().name())
 				.claim("phone", user.getPhone())
@@ -39,7 +42,7 @@ public class JwtTokenProvider {
 				.claim("type", "access")
 				.issuedAt(Date.from(now))
 				.expiration(Date.from(expiresAt))
-				.signWith(signingKey)
+				.signWith(signingKey, Jwts.SIG.HS256)
 				.compact();
 	}
 
@@ -52,6 +55,7 @@ public class JwtTokenProvider {
 	public AuthenticatedUser parseAccessToken(String token) {
 		Claims claims = Jwts.parser()
 				.verifyWith(signingKey)
+				.requireIssuer(ISSUER)
 				.build()
 				.parseSignedClaims(token)
 				.getPayload();

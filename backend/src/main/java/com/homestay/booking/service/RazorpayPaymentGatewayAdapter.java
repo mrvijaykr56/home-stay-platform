@@ -1,6 +1,7 @@
 package com.homestay.booking.service;
 
 import com.homestay.common.config.RazorpayProperties;
+import com.homestay.common.security.OutboundUrlValidator;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -38,7 +39,10 @@ public class RazorpayPaymentGatewayAdapter implements PaymentGatewayAdapter {
 	public RazorpayPaymentGatewayAdapter(RazorpayProperties props, ObjectMapper objectMapper) {
 		this.props = props;
 		this.objectMapper = objectMapper;
-		this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+		this.httpClient = HttpClient.newBuilder()
+				.connectTimeout(Duration.ofSeconds(10))
+				.followRedirects(HttpClient.Redirect.NEVER)
+				.build();
 	}
 
 	@Override
@@ -153,8 +157,10 @@ public class RazorpayPaymentGatewayAdapter implements PaymentGatewayAdapter {
 		String auth = Base64.getEncoder().encodeToString(
 				(props.getKeyId() + ":" + props.getKeySecret()).getBytes(StandardCharsets.UTF_8));
 		String normalizedBase = props.getBaseUrl().replaceAll("/+$", "");
+		URI target = OutboundUrlValidator.validateExternalUrl(
+				normalizedBase + path, true, "app.razorpay.base-url");
 		HttpRequest.Builder builder = HttpRequest.newBuilder()
-				.uri(URI.create(normalizedBase + path))
+				.uri(target)
 				.header("Authorization", "Basic " + auth)
 				.header("Content-Type", "application/json")
 				.timeout(Duration.ofSeconds(15))

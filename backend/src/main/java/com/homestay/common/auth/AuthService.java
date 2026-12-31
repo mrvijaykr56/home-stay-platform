@@ -1,5 +1,6 @@
 package com.homestay.common.auth;
 
+import com.homestay.common.audit.SecurityEventLogger;
 import com.homestay.common.auth.dto.AuthResponse;
 import com.homestay.common.auth.dto.OtpSendResponse;
 import com.homestay.common.auth.dto.UserSummaryDto;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -81,6 +83,7 @@ public class AuthService {
 	private final PasswordEncoder passwordEncoder;
 	private final OtpProperties otpProperties;
 	private final AuthProperties authProperties;
+	private final SecurityEventLogger securityEventLogger;
 
 	public AuthService(
 			UserRepository userRepository,
@@ -91,6 +94,21 @@ public class AuthService {
 			PasswordEncoder passwordEncoder,
 			OtpProperties otpProperties,
 			AuthProperties authProperties) {
+		this(userRepository, redisTemplate, otpRateLimiter, otpDeliveryAdapter,
+				jwtTokenProvider, passwordEncoder, otpProperties, authProperties, new SecurityEventLogger());
+	}
+
+	@Autowired
+	public AuthService(
+			UserRepository userRepository,
+			StringRedisTemplate redisTemplate,
+			OtpRateLimiter otpRateLimiter,
+			OtpDeliveryAdapter otpDeliveryAdapter,
+			JwtTokenProvider jwtTokenProvider,
+			PasswordEncoder passwordEncoder,
+			OtpProperties otpProperties,
+			AuthProperties authProperties,
+			SecurityEventLogger securityEventLogger) {
 		this.userRepository = userRepository;
 		this.redisTemplate = redisTemplate;
 		this.otpRateLimiter = otpRateLimiter;
@@ -99,11 +117,16 @@ public class AuthService {
 		this.passwordEncoder = passwordEncoder;
 		this.otpProperties = otpProperties;
 		this.authProperties = authProperties;
+		this.securityEventLogger = securityEventLogger;
 	}
 
 	public OtpSendResponse sendOtp(String rawPhone) {
+		return sendOtp(rawPhone, null);
+	}
+
+	public OtpSendResponse sendOtp(String rawPhone, String clientIp) {
 		String normalizedPhone = normalizePhone(rawPhone);
-		otpRateLimiter.checkAndConsume(normalizedPhone);
+		otpRateLimiter.checkSendQuota(normalizedPhone, clientIp);
 
 		String otpCode = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
 		Duration ttl = Duration.ofSeconds(otpProperties.getTtlSeconds());
@@ -115,7 +138,13 @@ public class AuthService {
 	}
 
 	public AuthTokens verifyOtp(String rawPhone, String otpCode) {
+		return verifyOtp(rawPhone, otpCode, null);
+	}
+
+	public AuthTokens verifyOtp(String rawPhone, String otpCode, String clientIp) {
+		otpRateLimiter.checkVerifyIpQuota(clientIp);
 		if (otpCode == null || otpCode.isBlank()) {
+			securityEventLogger.logEvent("OTP_VERIFY_FAILED", "/api/v1/auth/otp/verify", "unknown", "blank_otp");
 			throw new UnauthorizedException("OTP_INVALID", "OTP is invalid or has expired");
 		}
 		String normalizedPhone = normalizePhone(rawPhone);
@@ -130,15 +159,21 @@ public class AuthService {
 				String.valueOf(otpProperties.getMaxVerifyAttempts()),
 				candidateHash);
 		if (result == null || result == 0L) {
+			securityEventLogger.logEvent("OTP_VERIFY_FAILED", "/api/v1/auth/otp/verify",
+					SecurityEventLogger.maskPhone(normalizedPhone), "invalid_or_expired");
 			throw new UnauthorizedException("OTP_INVALID", "OTP is invalid or has expired");
 		}
 		if (result < 0L) {
+			securityEventLogger.logEvent("OTP_MAX_ATTEMPTS", "/api/v1/auth/otp/verify",
+					SecurityEventLogger.maskPhone(normalizedPhone), "locked_out");
 			throw new UnauthorizedException("OTP_MAX_ATTEMPTS", "Maximum OTP verification attempts exceeded");
 		}
 
 		UserEntity user = userRepository.findByPhone(normalizedPhone)
 				.orElseGet(() -> createGuestUserHandlingRace(normalizedPhone));
 		if (!user.isActive()) {
+			securityEventLogger.logEvent("ACCOUNT_INACTIVE_OTP", "/api/v1/auth/otp/verify",
+					String.valueOf(user.getId()), "inactive_user");
 			throw new ForbiddenException("ACCOUNT_INACTIVE", "User account is deactivated");
 		}
 		return issueTokens(user);
@@ -146,6 +181,7 @@ public class AuthService {
 
 	public AuthTokens loginWithPassword(String email, String rawPassword) {
 		if (email == null || email.isBlank() || rawPassword == null || rawPassword.isBlank()) {
+			securityEventLogger.logEvent("LOGIN_FAILED", "/api/v1/auth/login", "unknown", "blank_credentials");
 			throw new UnauthorizedException("INVALID_CREDENTIALS", "Invalid email or password");
 		}
 		String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
@@ -154,6 +190,8 @@ public class AuthService {
 		if (existingFailures != null && Long.parseLong(existingFailures) >= MAX_LOGIN_FAILURES) {
 			Long ttl = redisTemplate.getExpire(rateKey, java.util.concurrent.TimeUnit.SECONDS);
 			long retryAfter = (ttl != null && ttl > 0L) ? ttl : LOGIN_WINDOW_SECONDS;
+			securityEventLogger.logEvent("LOGIN_RATE_LIMIT_EXCEEDED", "/api/v1/auth/login",
+					SecurityEventLogger.maskEmail(normalizedEmail), "failures=" + existingFailures);
 			throw new com.homestay.common.exception.RateLimitExceededException(
 					"LOGIN_RATE_LIMIT_EXCEEDED",
 					"Too many failed login attempts. Please try again later.",
@@ -167,9 +205,13 @@ public class AuthService {
 		boolean passwordMatches = passwordEncoder.matches(rawPassword, hashToCheck);
 		if (user == null || user.getPasswordHash() == null || !passwordMatches) {
 			redisTemplate.execute(INCREMENT_LOGIN_FAIL_SCRIPT, List.of(rateKey), String.valueOf(LOGIN_WINDOW_SECONDS));
+			securityEventLogger.logEvent("LOGIN_FAILED", "/api/v1/auth/login",
+					SecurityEventLogger.maskEmail(normalizedEmail), "bad_credentials");
 			throw new UnauthorizedException("INVALID_CREDENTIALS", "Invalid email or password");
 		}
 		if (!user.isActive()) {
+			securityEventLogger.logEvent("ACCOUNT_INACTIVE_LOGIN", "/api/v1/auth/login",
+					String.valueOf(user.getId()), "inactive_user");
 			throw new ForbiddenException("ACCOUNT_INACTIVE", "User account is deactivated");
 		}
 		redisTemplate.delete(rateKey);
@@ -183,12 +225,15 @@ public class AuthService {
 		String tokenKey = refreshKey(sha256Hex(rawRefreshToken.trim()));
 		String userIdStr = redisTemplate.opsForValue().getAndDelete(tokenKey);
 		if (userIdStr == null) {
+			securityEventLogger.logEvent("REFRESH_TOKEN_INVALID", "/api/v1/auth/refresh", "cookie", "unknown_or_reused");
 			throw new UnauthorizedException("REFRESH_TOKEN_INVALID", "Refresh token is invalid or expired");
 		}
 		UUID userId = UUID.fromString(userIdStr);
 		UserEntity user = userRepository.findById(userId)
 				.orElseThrow(() -> new UnauthorizedException("USER_NOT_FOUND", "User no longer exists"));
 		if (!user.isActive()) {
+			securityEventLogger.logEvent("ACCOUNT_INACTIVE_REFRESH", "/api/v1/auth/refresh",
+					String.valueOf(user.getId()), "inactive_user");
 			throw new ForbiddenException("ACCOUNT_INACTIVE", "User account is deactivated");
 		}
 		return issueTokens(user);

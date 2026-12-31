@@ -2,6 +2,7 @@ package com.homestay.common.storage;
 
 import com.homestay.common.config.StorageProperties;
 import com.homestay.common.exception.BadRequestException;
+import com.homestay.common.security.OutboundUrlValidator;
 import java.net.URI;
 import java.time.Duration;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -28,7 +29,8 @@ public class CloudflareR2StorageAdapter implements ObjectStorageAdapter, AutoClo
 				props.getR2AccessKeyId(),
 				props.getR2SecretAccessKey());
 		StaticCredentialsProvider credentialsProvider = StaticCredentialsProvider.create(credentials);
-		URI endpointUri = URI.create(props.getR2Endpoint());
+		URI endpointUri = OutboundUrlValidator.validateExternalUrl(
+				props.getR2Endpoint(), true, "app.storage.r2-endpoint");
 		Region region = Region.of(props.getR2Region());
 		S3Configuration pathStyleConfig = S3Configuration.builder().pathStyleAccessEnabled(true).build();
 

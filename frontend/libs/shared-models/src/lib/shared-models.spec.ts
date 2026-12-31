@@ -221,6 +221,11 @@ describe('AuthStateService, formatters & ProblemDetail', () => {
     expect(defaultLandingRouteForRole('CARETAKER')).toBe('/ops');
     expect(defaultLandingRouteForRole('GUEST', '/checkout/new?unitId=u1')).toBe('/checkout/new?unitId=u1');
     expect(defaultLandingRouteForRole('GUEST', '/admin/properties')).toBe('/');
+    expect(defaultLandingRouteForRole('GUEST', '/\\evil.com')).toBe('/');
+    expect(defaultLandingRouteForRole('OWNER', '//evil.com')).toBe('/owner');
+    expect(defaultLandingRouteForRole('CARETAKER', '/\tevil')).toBe('/ops');
+    expect(defaultLandingRouteForRole('ADMIN', 'https://evil.com/admin')).toBe('/admin');
+    expect(defaultLandingRouteForRole('GUEST', '/%2f%2fevil.com')).toBe('/');
 
     auth.clearSession();
     expect(clearedHookCalled).toBe(true);

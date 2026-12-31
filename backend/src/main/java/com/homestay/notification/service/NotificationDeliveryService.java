@@ -1,6 +1,10 @@
 package com.homestay.notification.service;
 
 import com.homestay.common.config.NotificationProperties;
+import com.homestay.common.security.OutboundUrlValidator;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URI;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -9,6 +13,9 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
@@ -24,11 +31,24 @@ public class NotificationDeliveryService {
 
 	private final NotificationProperties properties;
 	private final RestClient restClient;
+	private final boolean allowLocalTestLoopback;
 	private final CopyOnWriteArrayList<DispatchedNotification> recentDeliveries = new CopyOnWriteArrayList<>();
 
 	public NotificationDeliveryService(NotificationProperties properties) {
+		this(properties, null);
+	}
+
+	@Autowired
+	public NotificationDeliveryService(NotificationProperties properties, Environment env) {
 		this.properties = properties;
-		SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+		this.allowLocalTestLoopback = env == null || !env.acceptsProfiles(Profiles.of("prod"));
+		SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory() {
+			@Override
+			protected void prepareConnection(HttpURLConnection connection, String httpMethod) throws IOException {
+				super.prepareConnection(connection, httpMethod);
+				connection.setInstanceFollowRedirects(false);
+			}
+		};
 		requestFactory.setConnectTimeout(5000);
 		requestFactory.setReadTimeout(10000);
 		this.restClient = RestClient.builder().requestFactory(requestFactory).build();
@@ -40,6 +60,8 @@ public class NotificationDeliveryService {
 				&& !properties.getWhatsappApiUrl().isBlank()
 				&& properties.getWhatsappApiToken() != null
 				&& !properties.getWhatsappApiToken().isBlank()) {
+			URI safeTarget = OutboundUrlValidator.validateExternalUrl(
+					properties.getWhatsappApiUrl(), allowLocalTestLoopback, "app.notification.whatsapp-api-url");
 			Map<String, Object> apiBody = new LinkedHashMap<>();
 			apiBody.put("messaging_product", "whatsapp");
 			Object guestPhone = payload.get("guestPhone");
@@ -49,7 +71,7 @@ public class NotificationDeliveryService {
 			apiBody.put("type", "text");
 			apiBody.put("text", Map.of("body", body));
 			restClient.post()
-					.uri(properties.getWhatsappApiUrl())
+					.uri(safeTarget)
 					.header("Authorization", "Bearer " + properties.getWhatsappApiToken())
 					.contentType(MediaType.APPLICATION_JSON)
 					.body(apiBody)

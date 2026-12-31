@@ -6,7 +6,7 @@
 - **Open P0 (Blocker):** 0
 - **Open P1 (Critical):** 0
 - **Open P2 (Minor):** 0
-- **Verified Fixed:** 66
+- **Verified Fixed:** 73
 - **Escalated (3-Strike Limit):** 0
 
 ---
@@ -706,3 +706,87 @@
 - **Regression Test Added:** `frontend/src/app/features/owner/owner.spec.ts` (`makes overflow-x-auto payout ledger card keyboard focusable with role=region (ISS-066)`) + `frontend/e2e-live/audit-360.spec.ts` mobile portal Axe checks.
 - **Fix Summary:** Added `tabindex="0" role="region" aria-label="..."` to all 5 horizontal overflow table containers across `owner-payouts.page.ts`, `admin-bookings.page.ts`, and `admin-finance.page.ts`.
 - **Re-Test Verification:** Passed on `2026-12-31` (`npm test` `8/8 + 40/40`, `npx playwright test -c playwright.360.config.ts` `7 passed, 3 skipped`, `npx playwright test -c playwright.live.config.ts` `11 passed, 3 skipped`).
+
+### [ISS-067] Backend HTTP responses lack explicit `Content-Security-Policy`, `Permissions-Policy`, `Referrer-Policy`, and `X-Request-Id` correlation filter (OWASP A02:2025 / A05:2021 / A09:2025)
+- **Severity:** P1
+- **Module:** backend-security
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/java/com/homestay/common/security/SecurityConfig.java`, `backend/src/main/java/com/homestay/common/security/RequestCorrelationFilter.java`, `backend/src/test/java/com/homestay/OwaspSecurityHardeningIT.java`, `backend/src/test/java/com/homestay/common/security/OwaspUnitSecurityTest.java`
+- **Repro Command / Steps:** Send `GET /api/v1/properties` and `GET /actuator/health` and inspect response headers.
+- **Observed Behavior:** Responses omit `Content-Security-Policy`, `Permissions-Policy`, `Referrer-Policy`, and `X-Request-Id` (even though `X-Request-Id` is listed in `CorsConfiguration.exposedHeaders`).
+- **Root Cause:** `SecurityConfig.securityFilterChain` omitted `.headers(...)` policy configuration and no `OncePerRequestFilter` populated `X-Request-Id` / MDC `requestId`.
+- **Regression Test Added:** `OwaspSecurityHardeningIT.apiResponsesEmitOwaspSecurityHeadersAndCorrelationId_ISS067` + `OwaspUnitSecurityTest.requestCorrelationFilterSanitizesOrGeneratesRequestIdAndClearsMdc`
+- **Fix Summary:** Configured strict API response headers (`Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Permissions-Policy`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY`, `nosniff`) in `SecurityConfig.java` and added `RequestCorrelationFilter` with sanitized `X-Request-Id` header + SLF4J MDC tracking.
+- **Re-Test Verification:** Passed on `2026-12-31` (`.\mvnw.cmd clean verify -B`: `78` unit + `18` ITs green, JaCoCo `>= 95%` on `209` classes; live `curl` `78/78`).
+
+### [ISS-068] Express SSR server exposes `X-Powered-By`, omits CSP & `Permissions-Policy`, and leaks raw upstream `err.message` on `502` (OWASP A02:2025 / A05:2021 / A10:2025)
+- **Severity:** P1
+- **Module:** frontend-ssr
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/server.ts`, `frontend/e2e-live/audit-360.spec.ts`
+- **Repro Command / Steps:** Send `GET /` and `GET /api/v1/properties` when `:8080` upstream is offline to inspect SSR & proxy `502` headers/body.
+- **Observed Behavior:** Express sends `X-Powered-By: Express`, omits `Content-Security-Policy` and `Permissions-Policy`, and returns raw `err.message` (exposing upstream host/port) in the `502 Bad Gateway` JSON body.
+- **Root Cause:** `app.disable('x-powered-by')` and CSP/Permissions-Policy middleware were absent, and proxy error handling serialized `err.message` directly.
+- **Regression Test Added:** `frontend/e2e-live/audit-360.spec.ts` (asserts `x-powered-by` undefined, strict `Content-Security-Policy` directives, `permissions-policy`, `nosniff`, `DENY`, `strict-origin-when-cross-origin`) + live `:4200` `502` body probe.
+- **Fix Summary:** Disabled `x-powered-by`, added `Content-Security-Policy`, `Permissions-Policy`, `Cross-Origin-Resource-Policy: same-origin`, conditional `Strict-Transport-Security`, CRLF path guard (`400`), stripped upstream `x-powered-by`, and sanitized `502 Bad Gateway` detail in `frontend/src/server.ts`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run build`, `npx playwright test -c playwright.360.config.ts` `7 passed, 3 skipped`, `npx playwright test -c playwright.live.config.ts` `11 passed, 3 skipped`, and live `502` probe returned `{"title":"Bad Gateway","status":502,"detail":"Upstream service temporarily unavailable"}`).
+
+### [ISS-069] `defaultLandingRouteForRole` `returnUrl` guard permits backslash (`/\evil.com`) and control-character redirect edge cases (OWASP A01:2025 / A01:2021 / A10:2013)
+- **Severity:** P1
+- **Module:** frontend-auth
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/libs/shared-models/src/lib/auth.service.ts`, `frontend/libs/shared-models/src/lib/shared-models.spec.ts`
+- **Repro Command / Steps:** Call `defaultLandingRouteForRole('GUEST', '/\\evil.com')` or `'/\\tevil.com'`.
+- **Observed Behavior:** Values starting with `/\` or containing control characters satisfy `startsWith('/') && !startsWith('//')` and propagate back instead of resetting to the role default route.
+- **Root Cause:** Open-redirect validation checked only leading `//` without rejecting backslashes, encoded slashes before the first segment, or ASCII control characters.
+- **Regression Test Added:** `frontend/libs/shared-models/src/lib/shared-models.spec.ts` (asserts `/\evil.com`, `//evil.com`, `/\tevil`, `https://evil.com/admin`, and `/%2f%2fevil.com` are rejected).
+- **Fix Summary:** Extracted `sanitizeReturnUrl()` in `auth.service.ts` rejecting backslashes, control characters (`< 0x20` or `0x7F`), `//`, `/\`, and percent-encoded leading slashes (`/%2f`, `/%5c`).
+- **Re-Test Verification:** Passed on `2026-12-31` (`npm run lint`, `npm test` `8/8 + 40/40`, `npx playwright test` `14/14`).
+
+### [ISS-070] Cookie auth endpoints lack browser `Origin` defense, OTP endpoint lacks client-IP flood cap, and JWT omits `iss`/`jti` binding (OWASP A07:2025 / A06:2025 / A04:2025 / A08:2013)
+- **Severity:** P1
+- **Module:** backend-auth
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/java/com/homestay/common/auth/AuthController.java`, `backend/src/main/java/com/homestay/common/auth/OtpRateLimiter.java`, `backend/src/main/java/com/homestay/common/config/OtpProperties.java`, `backend/src/main/java/com/homestay/common/security/JwtTokenProvider.java`, `backend/src/test/java/com/homestay/OwaspSecurityHardeningIT.java`, `backend/src/test/java/com/homestay/common/security/OwaspUnitSecurityTest.java`
+- **Repro Command / Steps:** Send `POST /api/v1/auth/refresh` with cross-origin `Origin: https://evil.example`, inspect JWT claims for `iss`/`jti`, or flood `/api/v1/auth/otp/send` from one client IP across distinct phones.
+- **Observed Behavior:** `/auth/refresh` & `/auth/logout` accept cookie requests without validating browser `Origin`/`Referer` against `corsProperties`; `OtpRateLimiter` tracks per-phone only (allowing single-IP multi-phone SMS pumping); JWTs lack `iss`/`jti` issuer validation.
+- **Root Cause:** Defense-in-depth `Origin` verification, IP-keyed OTP throttling, and JWT issuer enforcement were not implemented.
+- **Regression Test Added:** `OwaspSecurityHardeningIT.cookieRefreshLogoutEnforceOriginAndJwtVerifiesIssuerAndJti_ISS070` + `OwaspUnitSecurityTest.otpRateLimiterEnforcesIpSendAndVerifyQuotas` + `OwaspUnitSecurityTest.authControllerValidatesRefererOriginWhenOriginHeaderAbsent`
+- **Fix Summary:** Enforced explicit `iss` (`homestay-platform`), `jti`, and `HS256` algorithm verification in `JwtTokenProvider`; added `Origin`/`Referer` cross-site CSRF defense to `/auth/refresh` and `/auth/logout`; added per-client-IP OTP send/verify rate caps in `OtpRateLimiter` & `OtpProperties`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`.\mvnw.cmd clean verify -B`: `78` unit + `18` ITs green; live `curl` `78/78`).
+
+### [ISS-071] Outbound HTTP adapters (`NotificationDeliveryService`, `RazorpayPaymentGatewayAdapter`, `CloudflareR2StorageAdapter`) lack redirect blocking & SSRF target validation (OWASP A01:2025 / A10:2021)
+- **Severity:** P1
+- **Module:** backend-security
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/java/com/homestay/common/security/OutboundUrlValidator.java`, `backend/src/main/java/com/homestay/common/security/ProdSecurityValidator.java`, `backend/src/main/java/com/homestay/notification/service/NotificationDeliveryService.java`, `backend/src/main/java/com/homestay/booking/service/RazorpayPaymentGatewayAdapter.java`, `backend/src/main/java/com/homestay/common/storage/CloudflareR2StorageAdapter.java`, `backend/src/test/java/com/homestay/common/security/OwaspUnitSecurityTest.java`
+- **Repro Command / Steps:** Configure outbound integration URL to `http://169.254.169.254/latest/meta-data` or redirect-emitting endpoint in `RestClient`.
+- **Observed Behavior:** `SimpleClientHttpRequestFactory` follows HTTP redirects by default with Bearer credentials attached, and outbound endpoint properties lack SSRF blocklist/scheme validation.
+- **Root Cause:** No shared SSRF URL validator or non-redirecting `HttpURLConnection` factory restricted outbound integration hosts and redirects.
+- **Regression Test Added:** `OwaspUnitSecurityTest.outboundUrlValidatorBlocksSsrfMetadataPrivateIpsAndPlaintextHttp` + `OwaspUnitSecurityTest.prodSecurityValidatorEnforcesSecureCookiesRealSecretsAndHttpsUrls`
+- **Fix Summary:** Added `OutboundUrlValidator` (blocks cloud metadata hosts, private/link-local IPs, userinfo URLs, non-HTTPS external schemes) and `ProdSecurityValidator` (fail-fast in `prod`), wired validation across Razorpay/R2/WhatsApp adapters, and disabled automatic redirect following in `RazorpayPaymentGatewayAdapter` (`HttpClient.Redirect.NEVER`) and `NotificationDeliveryService` (`connection.setInstanceFollowRedirects(false)`).
+- **Re-Test Verification:** Passed on `2026-12-31` (`.\mvnw.cmd clean verify -B`: `78` unit + `18` ITs green).
+
+### [ISS-072] Unbounded Spring Data `Pageable` `max-page-size` permits oversized page queries (`size=2000`) (OWASP A06:2025 / A10:2025)
+- **Severity:** P2
+- **Module:** backend-catalog
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/resources/application.yml`, `backend/src/test/java/com/homestay/OwaspSecurityHardeningIT.java`
+- **Repro Command / Steps:** `GET /api/v1/properties?size=2000`
+- **Observed Behavior:** Spring Data defaults allow page sizes up to `2000` instead of capping cleanly at `100` (maximum used by UI `admin-api.service.ts`).
+- **Root Cause:** `spring.data.web.pageable.max-page-size` was not configured in `application.yml`.
+- **Regression Test Added:** `OwaspSecurityHardeningIT.pageableSizeIsCappedAt100AgainstOversizedQueryDos_ISS072`
+- **Fix Summary:** Configured `spring.data.web.pageable.default-page-size: 20` and `max-page-size: 100` in `backend/src/main/resources/application.yml`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`.\mvnw.cmd clean verify -B`: `78` unit + `18` ITs green).
+
+### [ISS-073] Security exceptions (`401`/`403`), auth failures, webhook signature rejects, and signed-URL tampering lack structured `SECURITY_EVENT` log telemetry (OWASP A09:2025 / A09:2021 / A10:2017)
+- **Severity:** P2
+- **Module:** backend-audit
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/java/com/homestay/common/audit/SecurityEventLogger.java`, `backend/src/main/java/com/homestay/common/security/SecurityExceptionHandler.java`, `backend/src/main/java/com/homestay/common/security/JwtAuthenticationFilter.java`, `backend/src/main/java/com/homestay/common/auth/AuthService.java`, `backend/src/main/java/com/homestay/common/auth/OtpRateLimiter.java`, `backend/src/main/java/com/homestay/booking/service/BookingConfirmationService.java`, `backend/src/main/java/com/homestay/common/storage/DevSignedStorageAdapter.java`, `backend/src/test/java/com/homestay/common/security/OwaspUnitSecurityTest.java`
+- **Repro Command / Steps:** Trigger `401`, `403`, invalid credentials, tampered Razorpay HMAC webhook, and tampered storage signed URL while inspecting backend logs.
+- **Observed Behavior:** Failed access/auth/integrity checks return clean error payloads without emitting consistent, PII-masked `SECURITY_EVENT` warning logs for alerting.
+- **Root Cause:** `AdminAuditLogger` covered admin/ops mutations only, leaving security denial/failure paths without dedicated alerting telemetry.
+- **Regression Test Added:** `OwaspUnitSecurityTest.securityEventLoggerMasksPiiAndSanitizesNewlines` + live `:8080` `SECURITY_EVENT` log emission verified during `scripts/curl-smoke-all-apis.sh`
+- **Fix Summary:** Created `SecurityEventLogger` (CR/LF-sanitized structured `SECURITY_EVENT` warning logs with masked phones/emails) and instrumented `SecurityExceptionHandler`, `JwtAuthenticationFilter`, `AuthService`, `AuthController`, `OtpRateLimiter`, `BookingConfirmationService`, and `DevSignedStorageAdapter`.
+- **Re-Test Verification:** Passed on `2026-12-31` (`.\mvnw.cmd clean verify -B`: `78` unit + `18` ITs green; live `:8080` log verified `UNAUTHORIZED_ACCESS`, `LOGIN_FAILED`, `OTP_RATE_LIMIT_EXCEEDED`, `OTP_VERIFY_FAILED`, `WEBHOOK_SIGNATURE_INVALID`, and `SIGNED_STORAGE_INVALID_SIGNATURE`).

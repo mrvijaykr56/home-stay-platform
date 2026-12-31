@@ -251,11 +251,37 @@ function loginRedirectTree(router: Router, loginRoute: string, returnUrl: string
     : router.createUrlTree([loginRoute]);
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function sanitizeReturnUrl(returnUrl?: string | null): string | null {
+  if (!returnUrl) {
+    return null;
+  }
+  const trimmed = returnUrl.trim();
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.startsWith('/\\') ||
+    trimmed.startsWith('/login') ||
+    trimmed.includes('\\') ||
+    hasControlChar(trimmed) ||
+    /^\/(%2f|%5c)/i.test(trimmed)
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
 export function defaultLandingRouteForRole(role: UserRole, returnUrl?: string | null): string {
-  const safeReturnUrl =
-    returnUrl && returnUrl.startsWith('/') && !returnUrl.startsWith('//') && !returnUrl.startsWith('/login')
-      ? returnUrl
-      : null;
+  const safeReturnUrl = sanitizeReturnUrl(returnUrl);
   if (safeReturnUrl) {
     if (role === 'GUEST' && (safeReturnUrl.startsWith('/owner') || safeReturnUrl.startsWith('/ops') || safeReturnUrl.startsWith('/admin'))) {
       return '/';

@@ -5,6 +5,7 @@ import com.homestay.catalog.entity.PropertyEntity;
 import com.homestay.catalog.repository.PropertyRepository;
 import com.homestay.catalog.entity.UnitEntity;
 import com.homestay.catalog.repository.UnitRepository;
+import com.homestay.common.audit.SecurityEventLogger;
 import com.homestay.common.exception.BadRequestException;
 import com.homestay.common.exception.ConflictException;
 import com.homestay.common.exception.ResourceNotFoundException;
@@ -23,6 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -53,6 +55,7 @@ public class BookingConfirmationService {
 	private final FinanceLedgerService financeLedgerService;
 	private final OutboxEventRepository outboxRepository;
 	private final TransactionTemplate transactionTemplate;
+	private final SecurityEventLogger securityEventLogger;
 
 	public BookingConfirmationService(
 			PaymentGatewayAdapter paymentGateway,
@@ -67,6 +70,26 @@ public class BookingConfirmationService {
 			FinanceLedgerService financeLedgerService,
 			OutboxEventRepository outboxRepository,
 			TransactionTemplate transactionTemplate) {
+		this(paymentGateway, objectMapper, bookingRepository, unitRepository, propertyRepository,
+				couponRepository, blockRepository, leafUnitResolver, redisLockService,
+				financeLedgerService, outboxRepository, transactionTemplate, new SecurityEventLogger());
+	}
+
+	@Autowired
+	public BookingConfirmationService(
+			PaymentGatewayAdapter paymentGateway,
+			ObjectMapper objectMapper,
+			BookingRepository bookingRepository,
+			UnitRepository unitRepository,
+			PropertyRepository propertyRepository,
+			CouponRepository couponRepository,
+			AvailabilityBlockRepository blockRepository,
+			LeafUnitResolver leafUnitResolver,
+			RedisLeafUnitLockService redisLockService,
+			FinanceLedgerService financeLedgerService,
+			OutboxEventRepository outboxRepository,
+			TransactionTemplate transactionTemplate,
+			SecurityEventLogger securityEventLogger) {
 		this.paymentGateway = paymentGateway;
 		this.objectMapper = objectMapper;
 		this.bookingRepository = bookingRepository;
@@ -79,10 +102,13 @@ public class BookingConfirmationService {
 		this.financeLedgerService = financeLedgerService;
 		this.outboxRepository = outboxRepository;
 		this.transactionTemplate = transactionTemplate;
+		this.securityEventLogger = securityEventLogger;
 	}
 
 	public void processRazorpayWebhook(String rawBody, String signatureHeader) {
 		if (!paymentGateway.verifyWebhookSignature(rawBody, signatureHeader)) {
+			securityEventLogger.logEvent(
+					"WEBHOOK_SIGNATURE_INVALID", "/api/v1/webhooks/razorpay", "razorpay_webhook", "hmac_mismatch");
 			throw new UnauthorizedException("INVALID_WEBHOOK_SIGNATURE", "Invalid Razorpay webhook signature");
 		}
 

@@ -224,9 +224,13 @@ test.describe('360-Degree Audit: Cross-Browser, Viewport, A11y, Web Vitals, Secu
     const homeRes = await page.goto(`${WEB_BASE}/`, { waitUntil: 'networkidle' });
     expect(homeRes?.status()).toBe(200);
     const headers = homeRes?.headers() ?? {};
+    expect(headers['x-powered-by']).toBeUndefined();
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['x-frame-options']).toBe('DENY');
     expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(headers['permissions-policy']).toContain('camera=()');
+    expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(headers['content-security-policy']).toContain("object-src 'none'");
 
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await assertResponsiveAndImages(page, `${project}:home`);

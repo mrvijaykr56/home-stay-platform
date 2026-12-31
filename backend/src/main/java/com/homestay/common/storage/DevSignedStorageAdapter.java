@@ -1,5 +1,6 @@
 package com.homestay.common.storage;
 
+import com.homestay.common.audit.SecurityEventLogger;
 import com.homestay.common.config.StorageProperties;
 import com.homestay.common.exception.BadRequestException;
 import com.homestay.common.exception.UnauthorizedException;
@@ -21,6 +22,7 @@ import javax.crypto.spec.SecretKeySpec;
 public class DevSignedStorageAdapter extends LocalStubStorageAdapter {
 
 	private final byte[] signingKeyBytes;
+	private final SecurityEventLogger securityEventLogger = new SecurityEventLogger();
 
 	public DevSignedStorageAdapter(StorageProperties props, String signingSecret) {
 		super(props);
@@ -50,9 +52,11 @@ public class DevSignedStorageAdapter extends LocalStubStorageAdapter {
 
 	public byte[] verifyAndReadPrivateObject(String objectKey, long expiresEpoch, String providedSignature) {
 		if (providedSignature == null || providedSignature.isBlank()) {
+			securityEventLogger.logEvent("SIGNED_STORAGE_INVALID_SIGNATURE", "/api/v1/dev/storage/private", "signed_url", "missing_sig");
 			throw new UnauthorizedException("INVALID_STORAGE_SIGNATURE", "Missing signed storage signature");
 		}
 		if (Instant.now().getEpochSecond() > expiresEpoch) {
+			securityEventLogger.logEvent("SIGNED_STORAGE_EXPIRED", "/api/v1/dev/storage/private", "signed_url", "expired");
 			throw new UnauthorizedException("SIGNED_URL_EXPIRED", "Pre-signed URL has expired");
 		}
 		String expected = signToken(objectKey, expiresEpoch);
@@ -60,6 +64,7 @@ public class DevSignedStorageAdapter extends LocalStubStorageAdapter {
 				expected.getBytes(StandardCharsets.UTF_8),
 				providedSignature.trim().toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8));
 		if (!matches) {
+			securityEventLogger.logEvent("SIGNED_STORAGE_INVALID_SIGNATURE", "/api/v1/dev/storage/private", "signed_url", "hmac_mismatch");
 			throw new UnauthorizedException("INVALID_STORAGE_SIGNATURE", "Invalid signed storage signature");
 		}
 		return readPrivateObject(objectKey);
