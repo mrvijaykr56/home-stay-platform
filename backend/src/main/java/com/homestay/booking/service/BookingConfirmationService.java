@@ -1,5 +1,6 @@
 package com.homestay.booking.service;
 
+import com.homestay.booking.dto.BookingStatusResponse;
 import com.homestay.catalog.repository.CouponRepository;
 import com.homestay.catalog.entity.PropertyEntity;
 import com.homestay.catalog.repository.PropertyRepository;
@@ -56,6 +57,7 @@ public class BookingConfirmationService {
 	private final OutboxEventRepository outboxRepository;
 	private final TransactionTemplate transactionTemplate;
 	private final SecurityEventLogger securityEventLogger;
+	private final BookingStatusEventBus eventBus;
 
 	public BookingConfirmationService(
 			PaymentGatewayAdapter paymentGateway,
@@ -72,7 +74,26 @@ public class BookingConfirmationService {
 			TransactionTemplate transactionTemplate) {
 		this(paymentGateway, objectMapper, bookingRepository, unitRepository, propertyRepository,
 				couponRepository, blockRepository, leafUnitResolver, redisLockService,
-				financeLedgerService, outboxRepository, transactionTemplate, new SecurityEventLogger());
+				financeLedgerService, outboxRepository, transactionTemplate, new SecurityEventLogger(), null);
+	}
+
+	public BookingConfirmationService(
+			PaymentGatewayAdapter paymentGateway,
+			ObjectMapper objectMapper,
+			BookingRepository bookingRepository,
+			UnitRepository unitRepository,
+			PropertyRepository propertyRepository,
+			CouponRepository couponRepository,
+			AvailabilityBlockRepository blockRepository,
+			LeafUnitResolver leafUnitResolver,
+			RedisLeafUnitLockService redisLockService,
+			FinanceLedgerService financeLedgerService,
+			OutboxEventRepository outboxRepository,
+			TransactionTemplate transactionTemplate,
+			SecurityEventLogger securityEventLogger) {
+		this(paymentGateway, objectMapper, bookingRepository, unitRepository, propertyRepository,
+				couponRepository, blockRepository, leafUnitResolver, redisLockService,
+				financeLedgerService, outboxRepository, transactionTemplate, securityEventLogger, null);
 	}
 
 	@Autowired
@@ -89,7 +110,8 @@ public class BookingConfirmationService {
 			FinanceLedgerService financeLedgerService,
 			OutboxEventRepository outboxRepository,
 			TransactionTemplate transactionTemplate,
-			SecurityEventLogger securityEventLogger) {
+			SecurityEventLogger securityEventLogger,
+			BookingStatusEventBus eventBus) {
 		this.paymentGateway = paymentGateway;
 		this.objectMapper = objectMapper;
 		this.bookingRepository = bookingRepository;
@@ -103,6 +125,7 @@ public class BookingConfirmationService {
 		this.outboxRepository = outboxRepository;
 		this.transactionTemplate = transactionTemplate;
 		this.securityEventLogger = securityEventLogger;
+		this.eventBus = eventBus;
 	}
 
 	public void processRazorpayWebhook(String rawBody, String signatureHeader) {
@@ -248,14 +271,39 @@ public class BookingConfirmationService {
 		outbox.setStatus(OutboxStatus.PENDING);
 		outboxRepository.save(outbox);
 
+		String invoiceNumber = invoice.getInvoiceType() == InvoiceType.GUEST_ACCOMMODATION
+				? invoice.getInvoiceNumber()
+				: null;
+		BookingStatusResponse sseSnapshot = new BookingStatusResponse(
+				booking.getBookingCode(),
+				booking.getStatus(),
+				booking.getSource(),
+				booking.getPropertyId(),
+				booking.getUnitId(),
+				booking.getCheckIn(),
+				booking.getCheckOut(),
+				booking.getAdults(),
+				booking.getChildren(),
+				booking.getTotalPayable(),
+				booking.getSecurityDeposit(),
+				booking.getRazorpayOrderId(),
+				booking.getExpiresAt(),
+				invoiceNumber);
+
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 				@Override
 				public void afterCommit() {
 					redisLockService.forceReleaseKeys(
 							resolved.leafRoomIdsAsc(), booking.getCheckIn(), booking.getCheckOut());
+					if (eventBus != null) {
+						eventBus.publish(sseSnapshot);
+					}
 				}
 			});
+		}
+		else if (eventBus != null) {
+			eventBus.publish(sseSnapshot);
 		}
 	}
 }

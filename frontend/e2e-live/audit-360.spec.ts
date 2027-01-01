@@ -135,7 +135,8 @@ function attachStrictMonitor(page: Page, projectName: string): StrictMonitor {
         req.url().includes('/api/v1/bookings/quote') ||
         req.url().includes('/api/v1/owner/calendar') ||
         req.url().includes('/api/v1/owner/payouts') ||
-        req.url().includes('/api/v1/admin/finance/'));
+        req.url().includes('/api/v1/admin/finance/') ||
+        req.url().endsWith('/events'));
     if (!isBenignAbort) {
       errors.push(`[${projectName}] requestfailed: ${req.method()} ${req.url()} -> ${reason}`);
     }

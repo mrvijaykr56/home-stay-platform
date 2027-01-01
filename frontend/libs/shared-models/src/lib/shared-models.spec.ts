@@ -303,4 +303,40 @@ describe('AuthStateService, formatters & ProblemDetail', () => {
     expect(normalizeMediaUrl('//evil.com/x.jpg')).toBe('');
     expect(normalizeMediaUrl(null)).toBe('');
   });
+
+  it('clears session synchronously before logout next() and skips refresh/redirect on post-logout 401s (ISS-089)', () => {
+    const http = TestBed.inject(HttpClient);
+    const httpMock = TestBed.inject(HttpTestingController);
+    const service = TestBed.inject(AuthStateService);
+    const router = TestBed.inject(Router);
+    let authenticatedInNext = true;
+
+    service.setSession({
+      accessToken: 'active-jwt',
+      user: { id: 'g-1', fullName: 'Guest', email: null, phone: '+919800000099', role: 'GUEST' },
+    });
+
+    let inflightErrStatus = 0;
+    http.get('http://localhost:8080/api/v1/bookings/HS-TEST1/status').subscribe({
+      error: (err: HttpErrorResponse) => {
+        inflightErrStatus = err.status;
+      },
+    });
+    const inflightReq = httpMock.expectOne('http://localhost:8080/api/v1/bookings/HS-TEST1/status');
+
+    service.logout().subscribe({
+      next: () => {
+        authenticatedInNext = service.isAuthenticated();
+      },
+    });
+    const logoutReq = httpMock.expectOne('http://localhost:8080/api/v1/auth/logout');
+    logoutReq.flush(null, { status: 204, statusText: 'No Content' });
+    expect(authenticatedInNext).toBe(false);
+
+    inflightReq.flush({ status: 401, detail: 'Expired' }, { status: 401, statusText: 'Unauthorized' });
+    httpMock.expectNone('http://localhost:8080/api/v1/auth/refresh');
+    expect(inflightErrStatus).toBe(401);
+    expect(router.url).not.toContain('/login');
+    httpMock.verify();
+  });
 });

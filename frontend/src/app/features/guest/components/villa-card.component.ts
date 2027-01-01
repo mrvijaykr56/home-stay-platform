@@ -1,5 +1,5 @@
 import { NgOptimizedImage, isPlatformBrowser } from '@angular/common';
-import { AfterViewInit, Component, DestroyRef, ElementRef, PLATFORM_ID, computed, inject, input, signal } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, ElementRef, PLATFORM_ID, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   InrCurrencyPipe,
@@ -9,14 +9,16 @@ import {
   normalizeMediaUrl,
   roundInr,
 } from '@homestay/shared-models';
-
-const SAVED_VILLAS_KEY = 'homestay_saved_villas';
+import { GuestCatalogStoreService } from '../guest-catalog-store.service';
+import { GuestShortlistStoreService } from '../guest-shortlist-store.service';
 
 @Component({
   selector: 'app-villa-card',
   imports: [RouterLink, NgOptimizedImage, InrCurrencyPipe],
   template: `
     <article
+      (mouseenter)="onArticleHover(true)"
+      (mouseleave)="onArticleHover(false)"
       class="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-[#E7E0D6] bg-white shadow-luxury transition duration-300 hover:-translate-y-0.5 hover:border-[#9A4E2A]/50"
       data-testid="villa-card"
     >
@@ -51,7 +53,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
               <span class="mt-1 text-[10px] text-[#9A4E2A]">{{ property().state }}</span>
             </div>
           }
-          @if (isBrowser && videoPreviewActive() && safeVideoUrl(); as vidUrl) {
+          @if (isBrowser && videoPreviewActive() && !catalogStore.isSaveDataPreferred() && safeVideoUrl(); as vidUrl) {
             <video
               [src]="vidUrl"
               [poster]="activeImageUrl() || ''"
@@ -176,6 +178,17 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
               <span class="text-base font-semibold text-[#1C1917]">{{ property().startingNightlyPrice | inr }}</span>
               <span class="ml-1 text-xs text-[#57534E]">/ night</span>
             }
+            @if (property().averageRating; as rating) {
+              <span
+                class="ml-2 inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#1F3A32]"
+                data-testid="card-rating-badge"
+              >
+                ★ {{ rating.toFixed(1) }}
+                @if (property().reviewCount) {
+                  <span class="font-normal text-[#57534E]">({{ property().reviewCount }})</span>
+                }
+              </span>
+            }
           </div>
 
           @if (perGuestNightly(); as perGuest) {
@@ -196,19 +209,21 @@ export class VillaCardComponent implements AfterViewInit {
   private readonly elRef = inject(ElementRef<HTMLElement>);
   private readonly destroyRef = inject(DestroyRef);
   private readonly toast = inject(ToastService);
+  readonly catalogStore = inject(GuestCatalogStoreService);
+  private readonly shortlistStore = inject(GuestShortlistStoreService);
   readonly isBrowser = isPlatformBrowser(this.platformId);
 
   readonly property = input.required<PublicPropertyDto>();
   readonly images = input<string[]>([]);
   readonly queryParams = input<Record<string, string | number>>({});
   readonly guestCount = input<number>(0);
+  readonly hoveredChange = output<string | null>();
 
   readonly slideIndex = signal(0);
   private readonly hoveredCard = signal(false);
   private readonly hoveredVideo = signal(false);
   private readonly visibleOnScreen = signal(false);
   private readonly userInteracted = signal(false);
-  private readonly savedIds = signal<Set<string>>(this.readSavedIds());
   private touchStartX: number | null = null;
 
   readonly mountain = computed(() => extractMountainMetadata(this.property()));
@@ -245,6 +260,14 @@ export class VillaCardComponent implements AfterViewInit {
       clearInterval(timer);
       observer?.disconnect();
     });
+  }
+
+  onArticleHover(hovered: boolean): void {
+    const id = this.property().id;
+    this.hoveredChange.emit(hovered ? id : null);
+    if (hovered) {
+      this.catalogStore.prefetchPropertyDetail(this.property().slug, this.queryParams());
+    }
   }
 
   onCardEnter(): void {
@@ -314,7 +337,7 @@ export class VillaCardComponent implements AfterViewInit {
     return roundInr(Math.round(nightly / occupancy));
   });
 
-  readonly isSaved = computed(() => this.savedIds().has(this.property().id));
+  readonly isSaved = computed(() => this.shortlistStore.isSaved(this.property().id));
 
   onTouchStart(event: TouchEvent): void {
     this.touchStartX = event.changedTouches[0]?.clientX ?? null;
@@ -357,33 +380,11 @@ export class VillaCardComponent implements AfterViewInit {
   }
 
   toggleSaved(): void {
-    const id = this.property().id;
-    const next = new Set(this.savedIds());
-    if (next.has(id)) {
-      next.delete(id);
-      this.toast.info(`Removed ${this.property().name} from saved stays.`);
-    } else {
-      next.add(id);
+    const added = this.shortlistStore.toggle(this.property().id);
+    if (added) {
       this.toast.success(`Saved ${this.property().name} to your shortlist.`);
-    }
-    this.savedIds.set(next);
-    if (isPlatformBrowser(this.platformId)) {
-      try {
-        localStorage.setItem(SAVED_VILLAS_KEY, JSON.stringify([...next]));
-      } catch {
-        // Ignore storage quota restrictions
-      }
-    }
-  }
-
-  private readSavedIds(): Set<string> {
-    if (!isPlatformBrowser(this.platformId)) return new Set();
-    try {
-      const raw = localStorage.getItem(SAVED_VILLAS_KEY);
-      if (!raw) return new Set();
-      return new Set(JSON.parse(raw) as string[]);
-    } catch {
-      return new Set();
+    } else {
+      this.toast.info(`Removed ${this.property().name} from saved stays.`);
     }
   }
 }

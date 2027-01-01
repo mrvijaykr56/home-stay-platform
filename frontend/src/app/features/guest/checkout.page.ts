@@ -12,6 +12,7 @@ import {
   parseProblemError,
 } from '@homestay/shared-models';
 import { QuoteSummaryComponent } from './quote-summary.component';
+import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
 
 @Component({
   selector: 'app-checkout-page',
@@ -295,6 +296,7 @@ export class CheckoutPageComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly toast = inject(ToastService);
+  private readonly telemetry = inject(WebVitalsTelemetryService);
   readonly auth = inject(AuthStateService);
 
   readonly holdId = input.required<string>();
@@ -467,6 +469,7 @@ export class CheckoutPageComponent implements OnInit, OnDestroy {
           this.holding.set(false);
           this.hold.set(res);
           this.startCountdown(res.expiresAt);
+          this.telemetry.trackFunnel('FUNNEL_HOLD');
         },
         error: (err) => {
           this.holding.set(false);

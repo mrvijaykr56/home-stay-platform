@@ -220,6 +220,14 @@ public class PricingService {
 		return baseTariff.add(extra).setScale(2, RoundingMode.HALF_UP);
 	}
 
+	/**
+	 * Resolves the active nightly rate and pricing tier label for calendar availability previews.
+	 */
+	public NightlyRateBreakdown previewNightlyRate(UnitEntity unit, List<PricingOverrideEntity> overrides,
+			LocalDate stayDate) {
+		return resolveNightRate(unit, overrides, stayDate);
+	}
+
 	private NightlyRateBreakdown resolveNightRate(UnitEntity unit, List<PricingOverrideEntity> overrides,
 			LocalDate stayDate) {
 		for (PricingOverrideEntity override : overrides) {

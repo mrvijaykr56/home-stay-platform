@@ -10,12 +10,17 @@ import {
 } from '@homestay/shared-models';
 import { BookingStatusPageComponent } from './booking-status.page';
 import { CheckoutPageComponent } from './checkout.page';
+import { GuestAvailabilityCalendarComponent } from './components/guest-availability-calendar.component';
+import { GuestNumberStepperComponent } from './components/guest-number-stepper.component';
 import { LightboxModalComponent } from './components/lightbox-modal.component';
 import { SearchPillComponent } from './components/search-pill.component';
+import { StaysMapComponent } from './components/stays-map.component';
 import { VillaCardComponent } from './components/villa-card.component';
+import { GuestCatalogStoreService } from './guest-catalog-store.service';
 import { GuestShellComponent } from './guest-shell.component';
 import { HomePageComponent } from './home.page';
 import { SeoJsonLdService } from './seo-jsonld.service';
+import { ShortlistPageComponent } from './shortlist.page';
 import { StaysPageComponent } from './stays.page';
 import { VillaDetailPageComponent } from './villa-detail.page';
 
@@ -26,11 +31,16 @@ describe('Guest Storefront Feature', () => {
         GuestShellComponent,
         HomePageComponent,
         StaysPageComponent,
+        VillaDetailPageComponent,
         CheckoutPageComponent,
         BookingStatusPageComponent,
+        ShortlistPageComponent,
         VillaCardComponent,
         SearchPillComponent,
         LightboxModalComponent,
+        GuestNumberStepperComponent,
+        GuestAvailabilityCalendarComponent,
+        StaysMapComponent,
       ],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
@@ -276,7 +286,7 @@ describe('Guest Storefront Feature', () => {
     fixture.detectChanges();
 
     const detailReq = httpMock.expectOne(
-      (req) => req.url.includes('/api/v1/properties/deodar-crest-nainital') && req.params.get('adults') === '4',
+      (req) => req.url.endsWith('/api/v1/properties/deodar-crest-nainital') && req.params.get('adults') === '4',
     );
     detailReq.flush({
       property: {
@@ -364,7 +374,7 @@ describe('Guest Storefront Feature', () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
 
     const refreshDetailReq = httpMock.expectOne(
-      (req) => req.url.includes('/api/v1/properties/deodar-crest-nainital') && req.params.get('adults') === '2',
+      (req) => req.url.endsWith('/api/v1/properties/deodar-crest-nainital') && req.params.get('adults') === '2',
     );
     refreshDetailReq.flush({
       property: {
@@ -445,6 +455,15 @@ describe('Guest Storefront Feature', () => {
     await fixture.whenStable();
 
     expect(roomBtn.disabled).toBe(false);
+    httpMock
+      .match((r) => r.url.includes('/availability-calendar') || r.url.includes('/reviews'))
+      .forEach((r) =>
+        r.flush(
+          r.request.url.includes('/reviews')
+            ? { summary: { averageRating: null, reviewCount: 0 }, reviews: [] }
+            : { unitId: 'u-villa', unitName: 'Deodar Entire Estate', unitType: 'ENTIRE_VILLA', currency: 'INR', days: [] },
+        ),
+      );
     httpMock.verify();
   });
 
@@ -564,7 +583,7 @@ describe('Guest Storefront Feature', () => {
     fixture.componentInstance.adults = 4;
     fixture.detectChanges();
 
-    httpMock.expectOne((req) => req.url.includes('/api/v1/properties/deodar-crest-nainital')).flush({
+    httpMock.expectOne((req) => req.url.endsWith('/api/v1/properties/deodar-crest-nainital')).flush({
       property: {
         id: 'p1',
         name: 'Deodar Crest',
@@ -654,6 +673,15 @@ describe('Guest Storefront Feature', () => {
     galleryBtn.click();
     fixture.detectChanges();
     expect(el.querySelector('[data-testid="pdp-lightbox-modal"]')).toBeTruthy();
+    httpMock
+      .match((r) => r.url.includes('/availability-calendar') || r.url.includes('/reviews'))
+      .forEach((r) =>
+        r.flush(
+          r.request.url.includes('/reviews')
+            ? { summary: { averageRating: null, reviewCount: 0 }, reviews: [] }
+            : { unitId: 'u-villa', unitName: 'Deodar Entire Estate', unitType: 'ENTIRE_VILLA', currency: 'INR', days: [] },
+        ),
+      );
     httpMock.verify();
   });
 
@@ -1027,5 +1055,224 @@ describe('Guest Storefront Feature', () => {
     expect(html).not.toContain('B4653E');
     expect(html).toContain('0D6B61');
     expect(html).toContain('9A4E2A');
+  });
+
+  it('caches and deduplicates requests in GuestCatalogStoreService and handles interactive stepper/calendar', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const store = TestBed.inject(GuestCatalogStoreService);
+
+    let count = 0;
+    store.getPropertiesCached().subscribe(() => (count += 1));
+    store.getPropertiesCached().subscribe(() => (count += 1));
+    const reqs = httpMock.match(`${API_BASE_URL}/api/v1/properties`);
+    expect(reqs.length).toBe(1);
+    reqs[0].flush({ content: [], totalElements: 0, totalPages: 0, size: 20, number: 0 });
+    expect(count).toBe(2);
+
+    const stepperFixture = TestBed.createComponent(GuestNumberStepperComponent);
+    stepperFixture.componentRef.setInput('min', 1);
+    stepperFixture.componentRef.setInput('max', 5);
+    stepperFixture.componentRef.setInput('inputTestId', 'step-test');
+    stepperFixture.componentInstance.value.set(2);
+    stepperFixture.detectChanges();
+    const el = stepperFixture.nativeElement as HTMLElement;
+    (el.querySelector('[data-testid="step-test-inc"]') as HTMLButtonElement).click();
+    expect(stepperFixture.componentInstance.value()).toBe(3);
+    (el.querySelector('[data-testid="step-test-dec"]') as HTMLButtonElement).click();
+    expect(stepperFixture.componentInstance.value()).toBe(2);
+
+    const calFixture = TestBed.createComponent(GuestAvailabilityCalendarComponent);
+    const tomorrow = new Date(Date.now() + 86400_000).toISOString().slice(0, 10);
+    const dayAfter = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
+    const threeDays = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
+    calFixture.componentInstance.open.set(true);
+    calFixture.componentRef.setInput('availabilityDays', [
+      { date: tomorrow, available: true, nightlyPrice: 18000, minNights: 2, rateSource: 'WEEKDAY' },
+      { date: dayAfter, available: true, nightlyPrice: 18000, minNights: 2, rateSource: 'WEEKDAY' },
+      { date: threeDays, available: false, nightlyPrice: 18000, minNights: 1, rateSource: 'WEEKDAY' },
+    ]);
+    calFixture.detectChanges();
+    await calFixture.whenStable();
+    expect((calFixture.nativeElement as HTMLElement).querySelector('[data-testid="availability-calendar-modal"]')).toBeTruthy();
+    httpMock.verify();
+  });
+
+  it('renders StaysMapComponent pins, emits visible geo bounds, and renders ShortlistPageComponent + Completed Review', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const mapFixture = TestBed.createComponent(StaysMapComponent);
+    mapFixture.componentRef.setInput('properties', [
+      {
+        id: 'p-muk',
+        name: 'Nanda Skyglass Chalet',
+        slug: 'nanda-skyglass-mukteshwar',
+        city: 'Mukteshwar',
+        state: 'Uttarakhand',
+        address: 'Sitla',
+        latitude: 29.47,
+        longitude: 79.64,
+        securityDepositDefault: 14000,
+        amenities: ['Snow View'],
+        policies: { altitudeFt: 7200 },
+        heroImageUrl: null,
+        bedroomCount: 3,
+        maxGuests: 9,
+        startingNightlyPrice: 22000,
+        stayTotal: null,
+        nights: null,
+        availableUnitCount: 3,
+      },
+    ]);
+    let emittedBounds: unknown = null;
+    mapFixture.componentInstance.boundsSearched.subscribe((b) => (emittedBounds = b));
+    mapFixture.detectChanges();
+    await mapFixture.whenStable();
+
+    const mapEl = mapFixture.nativeElement as HTMLElement;
+    expect(mapEl.querySelector('[data-testid="map-pin-nanda-skyglass-mukteshwar"]')?.textContent).toContain('₹22k');
+    (mapEl.querySelector('[data-testid="map-search-area-btn"]') as HTMLButtonElement).click();
+    expect(emittedBounds).toBeTruthy();
+
+    const shortlistFixture = TestBed.createComponent(ShortlistPageComponent);
+    shortlistFixture.componentRef.setInput('token', 'ABC123XYZ');
+    shortlistFixture.detectChanges();
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/shortlists/ABC123XYZ`).flush({
+      shareToken: 'ABC123XYZ',
+      title: 'Kumaon Family Plan',
+      checkIn: null,
+      checkOut: null,
+      adults: 4,
+      children: 0,
+      properties: [
+        {
+          id: 'p-muk',
+          name: 'Nanda Skyglass Chalet',
+          slug: 'nanda-skyglass-mukteshwar',
+          city: 'Mukteshwar',
+          state: 'Uttarakhand',
+          address: 'Sitla',
+          latitude: 29.47,
+          longitude: 79.64,
+          securityDepositDefault: 14000,
+          amenities: [],
+          policies: {},
+          heroImageUrl: null,
+          bedroomCount: 3,
+          maxGuests: 9,
+          startingNightlyPrice: 22000,
+          stayTotal: null,
+          nights: null,
+          availableUnitCount: 3,
+          averageRating: 4.9,
+          reviewCount: 2,
+        },
+      ],
+      votes: { 'p-muk': 1 },
+      createdAt: new Date().toISOString(),
+    });
+    shortlistFixture.detectChanges();
+    await shortlistFixture.whenStable();
+
+    const sEl = shortlistFixture.nativeElement as HTMLElement;
+    (sEl.querySelector('[data-testid="shortlist-vote-btn-nanda-skyglass-mukteshwar"]') as HTMLButtonElement).click();
+    const voteReq = httpMock.expectOne(`${API_BASE_URL}/api/v1/shortlists/ABC123XYZ/vote`);
+    voteReq.flush({
+      shareToken: 'ABC123XYZ',
+      title: 'Kumaon Family Plan',
+      checkIn: null,
+      checkOut: null,
+      adults: 4,
+      children: 0,
+      properties: [],
+      votes: { 'p-muk': 2 },
+      createdAt: new Date().toISOString(),
+    });
+
+    const statusFixture = TestBed.createComponent(BookingStatusPageComponent);
+    statusFixture.componentRef.setInput('code', 'HS-COMP1');
+    statusFixture.detectChanges();
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/bookings/HS-COMP1/status`).flush({
+      bookingCode: 'HS-COMP1',
+      status: 'COMPLETED',
+      source: 'DIRECT',
+      propertyId: 'p-1',
+      unitId: 'u-1',
+      checkIn: '2026-10-10',
+      checkOut: '2026-10-12',
+      adults: 2,
+      children: 0,
+      totalPayable: 16200,
+      securityDeposit: 5000,
+      razorpayOrderId: 'order_1',
+      expiresAt: null,
+      invoiceNumber: null,
+    });
+    httpMock.match((r) => r.url.includes('/api/v1/bookings/HS-COMP1') || r.url.includes('/api/v1/properties')).forEach((r) =>
+      r.flush(r.request.url.endsWith('/kyc') ? [] : { propertySlug: 'nanda-skyglass-mukteshwar' }),
+    );
+    statusFixture.detectChanges();
+    await statusFixture.whenStable();
+
+    statusFixture.componentInstance.reviewComment = 'Warm Pahadi hospitality and crisp views.';
+    statusFixture.componentInstance.submitStayReview();
+    const revReq = httpMock.expectOne(`${API_BASE_URL}/api/v1/bookings/HS-COMP1/review`);
+    revReq.flush({
+      id: 'rev-1',
+      guestDisplayName: 'Rohan S.',
+      overallRating: 5,
+      caretakerScore: 5,
+      cleanlinessScore: 5,
+      connectivityScore: 5,
+      warmthScore: 5,
+      comment: 'Warm Pahadi hospitality and crisp views.',
+      stayMonth: 'October 2026',
+      verifiedStay: true,
+      createdAt: new Date().toISOString(),
+    });
+    statusFixture.detectChanges();
+    expect((statusFixture.nativeElement as HTMLElement).querySelector('[data-testid="review-submitted-banner"]')).toBeTruthy();
+    httpMock.verify();
+  });
+
+  it('does not re-fetch BookingStatusPageComponent on logout accessToken clear and cancels polling on destroy (ISS-089)', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const auth = TestBed.inject(AuthStateService);
+    auth.setSession({
+      accessToken: 'guest-jwt-1',
+      user: { id: 'g-1', fullName: 'Aarav', email: null, phone: '+919876543210', role: 'GUEST' },
+    });
+
+    const fixture = TestBed.createComponent(BookingStatusPageComponent);
+    fixture.componentRef.setInput('code', 'HS-LOGOUT1');
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/bookings/HS-LOGOUT1/status`).flush({
+      bookingCode: 'HS-LOGOUT1',
+      status: 'CONFIRMED',
+      source: 'DIRECT',
+      propertyId: 'p-1',
+      unitId: 'u-1',
+      checkIn: '2026-10-10',
+      checkOut: '2026-10-12',
+      adults: 2,
+      children: 0,
+      totalPayable: 16200,
+      securityDeposit: 5000,
+      razorpayOrderId: 'order_1',
+      expiresAt: null,
+      invoiceNumber: 'INV-1',
+    });
+    httpMock
+      .match((r) => r.url.includes('/api/v1/bookings/HS-LOGOUT1') || r.url.includes('/api/v1/properties'))
+      .forEach((r) => r.flush(r.request.url.endsWith('/kyc') ? [] : { propertySlug: 's-1' }));
+    await fixture.whenStable();
+
+    // Clearing auth session (simulating logout before component teardown completes) must not re-fire status effect
+    auth.clearSession();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    httpMock.expectNone(`${API_BASE_URL}/api/v1/bookings/HS-LOGOUT1/status`);
+
+    fixture.destroy();
+    httpMock.verify();
   });
 });

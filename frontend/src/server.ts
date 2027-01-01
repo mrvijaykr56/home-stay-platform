@@ -120,6 +120,10 @@ app.use(['/api', '/media'], (req, res) => {
       proxyRes.pipe(res);
     },
   );
+  if (req.originalUrl.includes('/events')) {
+    proxyReq.setTimeout(0);
+    res.setTimeout(0);
+  }
 
   proxyReq.on('error', (err) => {
     console.error('SSR API proxy upstream failure:', err.message);
@@ -139,7 +143,7 @@ app.use(['/api', '/media'], (req, res) => {
 
 // Serve client-only portal, checkout, and auth routes directly from index.csr.html
 // so SSR never injects modulepreload hints for restricted portal chunks prior to guard evaluation.
-app.get(/^\/(owner|ops|admin|checkout|bookings|login|partner|unauthorized)(\/|$)/, (_req, res, next) => {
+app.get(/^\/(owner|ops|admin|checkout|bookings|shortlist|login|partner|unauthorized)(\/|$)/, (_req, res, next) => {
   if (existsSync(csrIndexFile)) {
     const nonce = randomBytes(16).toString('base64');
     const html = readFileSync(csrIndexFile, 'utf8');

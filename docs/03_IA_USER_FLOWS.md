@@ -4,10 +4,11 @@
 
 ### 1. Public Guest Storefront & Shared Auth (SSR on SEO routes; CSR on interactive checkout/auth)
 - `/` Home (SSR): Auto-playing ambient hero showcase, glassmorphic search bar, curated destinations, trending villas with hover/toggle video previews & 360° tour badges, trust badges, WhatsApp Concierge.
-- `/stays/{city}` Destination SEO Page (SSR): Filter sidebar/sheet, villa cards with computed stay totals, inline gallery & video previews.
-- `/villa/{slug}` Property Detail Page (PDP, SSR): Asymmetric 5-photo bento gallery + interactive Video Tour & 360° Panoramic Tour modes, full-screen media lightbox, mountain transparency strip, Entire Villa vs. Room toggle, `meal_plans` selector, coupon input, sticky booking widget, house rules.
+- `/stays/{city}` Destination SEO Page (SSR): Filter sidebar/sheet, interactive Uttarakhand geo-bounds map (`minLat`/`maxLat`/`minLng`/`maxLng`) with bidirectional price pins, dual-month date picker, villa cards with hover prefetch & computed stay totals.
+- `/villa/{slug}` Property Detail Page (PDP, SSR): Asymmetric 5-photo bento gallery + interactive Video Tour & 360° Panoramic Tour modes, full-screen media lightbox, live Leaf-Unit availability calendar (`/availability-calendar`), verified guest reviews & category sub-scores, group shortlist voting CTA, Entire Villa vs. Room toggle, `meal_plans` selector, coupon input, sticky booking widget, house rules.
+- `/shortlist/{token}` (CSR): Collaborative family & group shortlist board with shareable link, WhatsApp invite CTA, and per-property upvoting.
 - `/checkout/{holdId}` (CSR): Guest OTP sign-in, itemized GST & deposit summary, Razorpay checkout trigger.
-- `/bookings/{code}` (CSR): Payment status confirmation (with webhook polling), sequential GST invoice PDF download, Pre-arrival KYC ID upload.
+- `/bookings/{code}` (CSR): Real-time SSE confirmation stream (`/events`, with 2-second polling fallback), sequential GST invoice PDF download, Pre-arrival KYC ID upload, post-stay verified review submission (`COMPLETED` bookings only).
 - `/login` (CSR): Dedicated Guest passwordless Mobile OTP login (`GUEST` -> `returnUrl` or `/`).
 - `/partner/login` (CSR, lazy): Homeowner, Caretaker & Admin portal login (Email/Password for Owner & Admin; Mobile OTP tab for Caretaker) with server-side role auto-routing (`ADMIN` -> `/admin`, `OWNER` -> `/owner`, `CARETAKER` -> `/ops`).
 - `/unauthorized` (CSR): 403 Forbidden page when accessing a portal above current account permissions.
@@ -33,7 +34,7 @@
 2. Backend resolves target physical `ROOM` IDs (for `ENTIRE_VILLA`, all child rooms), sorts them by `unit_id ASC`, checks PostgreSQL availability, and acquires Redis locks (`lock:unit:{roomId}:{dates}`, TTL = 10 min for `DIRECT`, 60–360 min for `WHATSAPP`).
 3. Backend inserts `bookings` row (`status = PENDING`, `expires_at = NOW + TTL`) and creates a Razorpay Order (or Payment Link for `WHATSAPP`).
 4. Guest completes UPI/Card payment on Razorpay.
-5. **Redirect Polling:** Guest lands on `/bookings/{code}`. If status is still `PENDING` while the webhook is in flight, the UI shows *"Confirming your payment..."* and polls `/api/v1/bookings/{code}/status` every 2 seconds for up to 15 seconds.
+5. **Real-Time SSE & Redirect Polling Fallback:** Guest lands on `/bookings/{code}`. The UI subscribes to `/api/v1/bookings/{code}/events` (SSE) while keeping 2-second `/status` polling active as a low-connectivity fallback until the webhook confirms payment.
 6. **Webhook & Outbox (Single ACID Transaction):** Razorpay sends `payment.captured` webhook → Backend verifies HMAC-SHA256 signature → inside one PostgreSQL `@Transactional` block:
    - Locks booking row (`SELECT ... FOR UPDATE`) and verifies idempotency (`razorpay_payment_id`).
    - Updates booking status to `CONFIRMED`.

@@ -6,7 +6,7 @@
 - **Open P0 (Blocker):** 0
 - **Open P1 (Critical):** 0
 - **Open P2 (Minor):** 0
-- **Verified Fixed:** 86
+- **Verified Fixed:** 89
 - **Escalated (3-Strike Limit):** 0
 
 ---
@@ -946,3 +946,39 @@
 - **Regression Test Added:** Verified in live `exhaustive-audit.spec.ts` `Phase 3 & 4B` (desktop + mobile) along with updated ultra-mini-dot `VillaCard` hover/touch assertions.
 - **Fix Summary:** Replaced separate immediate/debounced Subjects in `VillaDetailPageComponent` with unified `detailTrigger$` and `quoteTrigger$` streams using `switchMap((immediate) => (immediate ? of(0) : timer(250)))` so immediate refreshes cancel queued debounce timers cleanly.
 - **Re-Test Verification:** Passed on `2027-01-01` (`npm run lint`, `npm test` `9/9` + `44/44`, `npm run build` `489.61 kB`, `npx playwright test --workers=2` `14 passed`, `playwright.live.config.ts` `11 passed, 3 skipped`, `playwright.360.config.ts` `7 passed, 3 skipped`).
+
+### [ISS-087] `SecurityConfig` blocks SSE `SseEmitter` async completion with 403/Access Denied on `DispatcherType.ASYNC`
+- **Severity:** P1
+- **Module:** backend-booking
+- **Status:** VERIFIED_FIXED
+- **Files:** `backend/src/main/java/com/homestay/common/security/SecurityConfig.java`, `backend/src/test/java/com/homestay/GuestFaangFeaturesIT.java`
+- **Repro Command / Steps:** `cd backend && .\mvnw.cmd clean verify -B` (SSE `/api/v1/bookings/{code}/events` integration test)
+- **Observed Behavior:** Spring Security intercepted the container `DispatcherType.ASYNC` completion dispatch for `SseEmitter` (`GET /api/v1/bookings/{code}/events`) because `SecurityFilterChain` only permitted normal `REQUEST` dispatches with the guest bearer token.
+- **Root Cause:** Servlet async dispatches do not automatically bypass Spring Security authorization filters unless `dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()` is declared (the initial `REQUEST` dispatch still authenticates via JWT and checks booking ownership).
+- **Regression Test Added:** `GuestFaangFeaturesIT` in `backend/src/test/java/com/homestay/GuestFaangFeaturesIT.java` + `SearchAndPricingIT` statement budget update (`<= 7L`).
+- **Fix Summary:** Added `.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()` to `SecurityConfig.securityFilterChain(...)` while keeping strict `@PreAuthorize` / guest ownership enforcement on the initial `REQUEST` dispatch of `GET /api/v1/bookings/{code}/events`.
+- **Re-Test Verification:** Passed on `2027-01-01` (`.\mvnw.cmd clean verify -B`: `89/89` unit tests, `20/20` Testcontainers ITs, `95.12%` JaCoCo line coverage across `234` classes).
+
+### [ISS-088] Strict CSP `style-src` violations on SVG map/progress bars, un-normalized `/shortlist/:token` media URLs, and missing seeded reviews on new properties
+- **Severity:** P1
+- **Module:** frontend-guest, backend-catalog
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/guest/components/stays-map.component.ts`, `frontend/src/app/features/guest/villa-detail.page.ts`, `frontend/src/app/features/guest/booking-status.page.ts`, `frontend/src/app/features/guest/shortlist.page.ts`, `backend/src/main/java/com/homestay/catalog/service/DevUttarakhandSeedRunner.java`
+- **Repro Command / Steps:** `cd frontend && npx playwright test -c playwright.live.config.ts` and `npx playwright test -c playwright.360.config.ts`
+- **Observed Behavior:** Strict CSP (`style-src-attr 'none'`, `img-src 'self' data: blob:`) flagged dynamic inline `[style.left]`, `[style.top]`, and `[style.width]` attributes; `ShortlistPageComponent` rendered raw `http://localhost:8080/media/...` URLs instead of same-origin `/media/...`; and existing estates added before `V4` (such as `amrai-safari-jim-corbett`) lacked seeded reviews.
+- **Root Cause:** Map pin positioning and progress bars used inline style bindings instead of SVG primitives; `shortlist.page.ts` omitted `normalizeMediaUrl`; and `DevUttarakhandSeedRunner` checked only overall review count or new properties instead of seeding missing estates idempotently.
+- **Regression Test Added:** Mocked & live Playwright specs (`guest-storefront.spec.ts`, `audit-360.spec.ts`, `live-fullstack.spec.ts`) + `GuestFaangServicesUnitTest` + `GuestFaangFeaturesIT`.
+- **Fix Summary:** Replaced HTML pin/bar inline `[style.*]` bindings with CSP-clean SVG `<svg>`/`<g>`/`<rect>` primitives in `StaysMapComponent`, `VillaDetailPageComponent`, and `BookingStatusPageComponent`, added `normalizeMediaUrl` in `ShortlistPageComponent`, and added `ensureReviewsForExistingProperties()` in `DevUttarakhandSeedRunner`.
+- **Re-Test Verification:** Passed on `2027-01-01` across desktop/tablet/mobile (`playwright.live.config.ts` `11 passed, 3 skipped`, `playwright.360.config.ts` `7 passed, 3 skipped`, `npm test` `10/10 + 47/47`).
+
+### [ISS-089] Post-logout stale `/bookings/{code}/status` `effect()` re-trigger causes `401` refresh & spurious `/login` redirect
+- **Severity:** P1
+- **Module:** frontend-shared, frontend-guest
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/libs/shared-models/src/lib/auth.service.ts`, `frontend/src/app/features/guest/booking-status.page.ts`, `frontend/src/app/features/guest/shortlist.page.ts`, `frontend/src/app/features/ops/ops-checkin.page.ts`, `frontend/src/app/features/ops/ops-checkout.page.ts`, `frontend/libs/shared-models/src/lib/shared-models.spec.ts`, `frontend/src/app/features/guest/guest.spec.ts`
+- **Repro Command / Steps:** Sign in as Guest, complete checkout to `/bookings/:code`, then click `guest-logout-btn` -> assert URL `/` and `guest-login-link` (`Phase 3 & 4B` in `exhaustive-audit.spec.ts`).
+- **Observed Behavior:** Clicking `Sign Out` on `/bookings/:code` cleared `auth.accessToken()` while the status page was still tearing down, re-triggering its `effect()` -> sending an unauthenticated `GET /api/v1/bookings/{code}/status` -> `401` -> `POST /api/v1/auth/refresh` `401` -> redirecting `/` to `/login` and detaching `guest-login-link`.
+- **Root Cause:** Calling `HttpClient` synchronously inside Angular `effect()` invoked `authInterceptor` -> `auth.accessToken()`, silently registering `_accessToken` as an `effect()` dependency; `logout()` also cleared session signals only inside `finalize()` (after `next()` started routing).
+- **Regression Test Added:** Added `ISS-089` unit tests in `frontend/libs/shared-models/src/lib/shared-models.spec.ts` and `frontend/src/app/features/guest/guest.spec.ts` plus live verification in `exhaustive-audit.spec.ts` `Phase 3 & 4B`.
+- **Fix Summary:** Read `untracked(() => auth.accessToken())` inside `authInterceptor`, skipped refresh/redirect for in-flight requests whose session was already cleared by logout, cleared session in `tap(() => this.clearSession())` before `logout()` completes, wrapped signal `effect()` loaders in `untracked(...)`, and added `takeUntilDestroyed(this.destroyRef)` cancellation in `BookingStatusPageComponent`.
+- **Re-Test Verification:** Passed on `2027-01-01` (`npm run lint`: 0 errors; `npm test`: `10/10` + `47/47`; `npm run build`: `510.76 kB`; `npx playwright test --workers=2`: `16 passed`; `playwright.live.config.ts`: `11 passed, 3 skipped`; `playwright.360.config.ts`: `7 passed, 3 skipped`).

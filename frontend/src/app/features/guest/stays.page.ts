@@ -1,28 +1,36 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpParams } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
-  AuthStateService,
-  InrCurrencyPipe,
   PageResponse,
   PublicPropertyDto,
   addDaysLocal,
   diffDaysLocal,
-  extractMountainMetadata,
   parseProblemError,
   todayLocalIso,
 } from '@homestay/shared-models';
 import { Subject, catchError, combineLatest, debounceTime, map, merge, of, switchMap } from 'rxjs';
+import { GuestAvailabilityCalendarComponent } from './components/guest-availability-calendar.component';
+import { GuestNumberStepperComponent } from './components/guest-number-stepper.component';
+import { GeoBoundsSelection, StaysMapComponent } from './components/stays-map.component';
 import { VillaCardComponent } from './components/villa-card.component';
+import { GuestCatalogStoreService } from './guest-catalog-store.service';
 import { SeoJsonLdService } from './seo-jsonld.service';
+import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
 
-type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
+type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'ratingDesc' | 'capacity';
 
 @Component({
   selector: 'app-stays-page',
-  imports: [FormsModule, RouterLink, VillaCardComponent, InrCurrencyPipe],
+  imports: [
+    FormsModule,
+    VillaCardComponent,
+    GuestNumberStepperComponent,
+    GuestAvailabilityCalendarComponent,
+    StaysMapComponent,
+  ],
   template: `
     <section class="border-b border-[#E7E0D6] bg-[#F2ECE4]/55 py-8">
       <div class="mx-auto max-w-6xl px-4 sm:px-6">
@@ -139,7 +147,7 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
 
         @if (moreFiltersOpen()) {
           <form (ngSubmit)="applyFilters()" class="mt-3 border-t border-[#E7E0D6] pt-3">
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-7">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-8">
               <div>
                 <label for="filter-checkin" class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
                   Check-in
@@ -155,9 +163,19 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
                 />
               </div>
               <div>
-                <label for="filter-checkout" class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
-                  Check-out
-                </label>
+                <div class="flex items-center justify-between">
+                  <label for="filter-checkout" class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
+                    Check-out
+                  </label>
+                  <button
+                    type="button"
+                    (click)="calendarOpen.set(true)"
+                    data-testid="stays-open-calendar-btn"
+                    class="text-[10px] font-semibold text-[#1F3A32] hover:underline"
+                  >
+                    Calendar
+                  </button>
+                </div>
                 <input
                   id="filter-checkout"
                   type="date"
@@ -168,46 +186,40 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
                   class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
                 />
               </div>
-              <div>
-                <label for="filter-adults" class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
-                  Guests &amp; Pets
-                </label>
-                <div class="mt-1 flex gap-1">
-                  <input
-                    id="filter-adults"
-                    type="number"
-                    min="1"
-                    [(ngModel)]="adults"
-                    (ngModelChange)="scheduleFilterRefresh()"
-                    name="adults"
-                    aria-label="Adults"
-                    data-testid="filter-adults-input"
-                    class="tabular-nums w-1/3 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2 py-2 text-xs"
-                  />
-                  <input
-                    id="filter-children"
-                    type="number"
-                    min="0"
-                    [(ngModel)]="children"
-                    (ngModelChange)="scheduleFilterRefresh()"
-                    name="children"
-                    aria-label="Children"
-                    data-testid="filter-children-input"
-                    class="tabular-nums w-1/3 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2 py-2 text-xs"
-                  />
-                  <input
-                    id="filter-pets"
-                    type="number"
-                    min="0"
-                    [(ngModel)]="pets"
-                    (ngModelChange)="scheduleFilterRefresh()"
-                    name="pets"
-                    aria-label="Pets"
-                    title="Pets"
-                    data-testid="filter-pets-input"
-                    class="tabular-nums w-1/3 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2 py-2 text-xs"
-                  />
-                </div>
+              <div class="grid grid-cols-3 gap-1.5 sm:col-span-2 lg:col-span-2">
+                <app-guest-number-stepper
+                  [value]="adults"
+                  (valueChange)="adults = $event; scheduleFilterRefresh()"
+                  [min]="1"
+                  [max]="20"
+                  label="Adults"
+                  ariaLabel="Adults"
+                  inputId="filter-adults"
+                  name="adults"
+                  inputTestId="filter-adults-input"
+                />
+                <app-guest-number-stepper
+                  [value]="children"
+                  (valueChange)="children = $event; scheduleFilterRefresh()"
+                  [min]="0"
+                  [max]="12"
+                  label="Children"
+                  ariaLabel="Children"
+                  inputId="filter-children"
+                  name="children"
+                  inputTestId="filter-children-input"
+                />
+                <app-guest-number-stepper
+                  [value]="pets"
+                  (valueChange)="pets = $event; scheduleFilterRefresh()"
+                  [min]="0"
+                  [max]="10"
+                  label="Pets"
+                  ariaLabel="Pets"
+                  inputId="filter-pets"
+                  name="pets"
+                  inputTestId="filter-pets-input"
+                />
               </div>
               <div>
                 <label for="filter-bedrooms" class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
@@ -321,6 +333,7 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
             <option value="recommended">Recommended</option>
             <option value="priceAsc">Price: Low to High</option>
             <option value="priceDesc">Price: High to Low</option>
+            <option value="ratingDesc">Guest Rating: High to Low</option>
             <option value="capacity">Group Capacity</option>
           </select>
         </div>
@@ -398,75 +411,52 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'capacity';
             [class.lg:col-span-2]="showMap()"
           >
             @for (prop of sortedProperties(); track prop.id) {
-              <app-villa-card
-                [property]="prop"
-                [images]="prop.previewMediaUrls ?? []"
-                [queryParams]="detailQueryParams()"
-                [guestCount]="adults + children"
-              />
+              <div
+                class="rounded-2xl transition"
+                [class.ring-2]="hoveredPropertyId() === prop.id"
+                [class.ring-[#1F3A32]/50]="hoveredPropertyId() === prop.id"
+              >
+                <app-villa-card
+                  [property]="prop"
+                  [images]="prop.previewMediaUrls ?? []"
+                  [queryParams]="detailQueryParams()"
+                  [guestCount]="adults + children"
+                  (hoveredChange)="hoveredPropertyId.set($event)"
+                />
+              </div>
             }
           </div>
 
           @if (showMap()) {
-            <aside class="h-fit rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-luxury lg:sticky lg:top-36" data-testid="stays-map-panel">
-              <p class="eyebrow-luxury text-[#9A4E2A]">Mountain Coordinates &amp; Access</p>
-              <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Map Locations</h2>
-              <div class="mt-4 space-y-3">
-                @for (prop of sortedProperties(); track prop.id) {
-                  @let meta = mountainMeta(prop);
-                  <div class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-xs">
-                    <div class="flex items-start justify-between gap-2">
-                      <div>
-                        <p class="font-semibold text-[#1C1917]">{{ prop.name }}</p>
-                        <p class="text-[11px] text-[#57534E]">
-                          {{ prop.city }}
-                          @if (meta.altitudeFormatted; as alt) {
-                            · {{ alt }}
-                          }
-                        </p>
-                        @if (meta.nearestHubDrive; as drive) {
-                          <p class="mt-1 text-[11px] text-[#57534E]">{{ drive }}</p>
-                        }
-                      </div>
-                      @if (prop.startingNightlyPrice) {
-                        <span class="tabular-nums shrink-0 font-semibold text-[#1F3A32]">
-                          {{ prop.startingNightlyPrice | inr:0 }}
-                        </span>
-                      }
-                    </div>
-                    <div class="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#E7E0D6] pt-2">
-                      @if (prop.latitude !== null && prop.longitude !== null) {
-                        <a
-                          [href]="'https://maps.google.com/?q=' + prop.latitude + ',' + prop.longitude"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          class="font-semibold text-[#1F3A32] hover:underline"
-                        >
-                          Google Maps Pin ({{ prop.latitude.toFixed(3) }}, {{ prop.longitude.toFixed(3) }}) ↗
-                        </a>
-                      } @else {
-                        <span class="text-[#57534E]">{{ prop.city }}, {{ prop.state }}</span>
-                      }
-                      <a [routerLink]="['/villa', prop.slug]" [queryParams]="detailQueryParams()" class="font-semibold text-[#9A4E2A] hover:underline">
-                        View →
-                      </a>
-                    </div>
-                  </div>
-                }
-              </div>
-            </aside>
+            <app-stays-map
+              [properties]="sortedProperties()"
+              [detailQueryParams]="detailQueryParams()"
+              [boundsActive]="hasGeoBounds()"
+              [(hoveredPropertyId)]="hoveredPropertyId"
+              (boundsSearched)="onMapBoundsSearched($event)"
+              (boundsCleared)="onMapBoundsCleared()"
+            />
           }
         </div>
       }
     </div>
+
+    @defer (when calendarOpen(); prefetch on idle) {
+      <app-guest-availability-calendar
+        [(open)]="calendarOpen"
+        [checkIn]="checkIn"
+        [checkOut]="checkOut"
+        (dateRangeSelected)="onCalendarRangeSelected($event)"
+      />
+    }
   `,
 })
 export class StaysPageComponent {
-  private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly seo = inject(SeoJsonLdService);
-  private readonly auth = inject(AuthStateService);
+  private readonly catalogStore = inject(GuestCatalogStoreService);
+  private readonly telemetry = inject(WebVitalsTelemetryService);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly immediateSearch$ = new Subject<void>();
@@ -476,6 +466,10 @@ export class StaysPageComponent {
   readonly sortBy = signal<SortOption>('recommended');
   readonly showMap = signal(false);
   readonly moreFiltersOpen = signal(true);
+  readonly calendarOpen = signal(false);
+  readonly hoveredPropertyId = signal<string | null>(null);
+  readonly geoBounds = signal<GeoBoundsSelection | null>(null);
+  readonly hasGeoBounds = computed(() => this.geoBounds() !== null);
 
   readonly activeTag = signal<string | null>(null);
   readonly chipSnow = computed(() => this.activeTag() === 'snow');
@@ -569,12 +563,25 @@ export class StaysPageComponent {
         if (page) {
           this.properties.set(page.content);
           this.loading.set(false);
+          this.telemetry.trackFunnel('FUNNEL_SEARCH');
         }
       });
   }
 
-  mountainMeta(prop: PublicPropertyDto) {
-    return extractMountainMetadata(prop);
+  onCalendarRangeSelected(range: { checkIn: string; checkOut: string }): void {
+    this.checkIn = range.checkIn;
+    this.checkOut = range.checkOut;
+    this.applyFilters();
+  }
+
+  onMapBoundsSearched(bounds: GeoBoundsSelection): void {
+    this.geoBounds.set(bounds);
+    this.triggerImmediateFetch();
+  }
+
+  onMapBoundsCleared(): void {
+    this.geoBounds.set(null);
+    this.triggerImmediateFetch();
   }
 
   toggleQuickChip(chip: 'snow' | 'fireplace' | 'chef' | 'entireVilla'): void {
@@ -662,8 +669,16 @@ export class StaysPageComponent {
       .set('children', String(this.children))
       .set('pets', String(this.pets));
     const slugCity = this.city();
-    if (slugCity && slugCity.toLowerCase() !== 'all') {
+    const bounds = this.geoBounds();
+    if (slugCity && slugCity.toLowerCase() !== 'all' && !bounds) {
       params = params.set('city', this.cityDisplay());
+    }
+    if (bounds) {
+      params = params
+        .set('minLat', String(bounds.minLat))
+        .set('maxLat', String(bounds.maxLat))
+        .set('minLng', String(bounds.minLng))
+        .set('maxLng', String(bounds.maxLng));
     }
     if (this.checkIn && this.checkOut) {
       params = params.set('checkIn', this.checkIn).set('checkOut', this.checkOut);
@@ -677,6 +692,6 @@ export class StaysPageComponent {
     if (this.sortBy() !== 'recommended') params = params.set('sort', this.sortBy());
     if (this.bedrooms !== null) params = params.set('bedrooms', String(this.bedrooms));
     if (this.maxPrice !== null) params = params.set('maxPrice', String(this.maxPrice));
-    return this.http.get<PageResponse<PublicPropertyDto>>(`${this.auth.apiBaseUrl}/api/v1/properties`, { params });
+    return this.catalogStore.getPropertiesCached(params);
   }
 }

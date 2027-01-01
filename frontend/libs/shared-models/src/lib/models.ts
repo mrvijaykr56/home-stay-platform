@@ -254,6 +254,8 @@ export interface PublicPropertyDto {
   stayTotal: number | null;
   nights: number | null;
   availableUnitCount: number;
+  averageRating?: number | null;
+  reviewCount?: number;
 }
 
 export interface PublicPropertyDetailDto {
@@ -714,6 +716,102 @@ export interface ProblemDetailDto {
   message?: string;
   path?: string;
   fieldErrors?: Record<string, string>;
+}
+
+export interface AvailabilityDayDto {
+  date: string;
+  available: boolean;
+  nightlyPrice: number;
+  minNights: number;
+  rateSource: string;
+}
+
+export interface PropertyAvailabilityCalendarDto {
+  unitId: string;
+  unitName: string;
+  unitType: UnitType;
+  currency: string;
+  days: AvailabilityDayDto[];
+}
+
+export interface PropertyReviewSummaryDto {
+  averageRating: number | null;
+  reviewCount: number;
+  caretakerAvg: number | null;
+  cleanlinessAvg: number | null;
+  connectivityAvg: number | null;
+  warmthAvg: number | null;
+}
+
+export interface PropertyReviewDto {
+  id: string;
+  guestDisplayName: string;
+  overallRating: number;
+  caretakerScore: number;
+  cleanlinessScore: number;
+  connectivityScore: number;
+  warmthScore: number;
+  comment: string;
+  stayMonth: string | null;
+  verifiedStay: boolean;
+  createdAt: string;
+}
+
+export interface PropertyReviewsPageDto {
+  summary: PropertyReviewSummaryDto;
+  reviews: PropertyReviewDto[];
+}
+
+export interface CreateReviewRequest {
+  overallRating: number;
+  caretakerScore: number;
+  cleanlinessScore: number;
+  connectivityScore: number;
+  warmthScore: number;
+  comment: string;
+}
+
+export interface ShortlistCreateRequest {
+  title?: string | null;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  adults: number;
+  children: number;
+  propertyIds: string[];
+}
+
+export interface ShortlistVoteRequest {
+  propertyId: string;
+}
+
+export interface ShortlistDto {
+  shareToken: string;
+  title: string;
+  checkIn: string | null;
+  checkOut: string | null;
+  adults: number;
+  children: number;
+  properties: PublicPropertyDto[];
+  votes: Record<string, number>;
+  createdAt: string;
+}
+
+export type TelemetryMetricName =
+  | 'LCP'
+  | 'INP'
+  | 'CLS'
+  | 'TTFB'
+  | 'FCP'
+  | 'FUNNEL_SEARCH'
+  | 'FUNNEL_PDP'
+  | 'FUNNEL_HOLD'
+  | 'FUNNEL_CONFIRMED';
+
+export interface TelemetryEventRequest {
+  metricName: TelemetryMetricName;
+  value: number;
+  route: string;
+  deviceType?: 'desktop' | 'tablet' | 'mobile';
 }
 
 export type ApiErrorResponse = ProblemDetailDto;

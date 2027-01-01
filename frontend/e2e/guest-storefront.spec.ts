@@ -3,6 +3,12 @@ import { expect, test } from '@playwright/test';
 test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Polling & RBAC', () => {
   test.use({ serviceWorkers: 'block' });
 
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/v1/telemetry/web-vitals', async (route) => {
+      await route.fulfill({ status: 202 });
+    });
+  });
+
   test('renders SSR HTML with LodgingBusiness JSON-LD, search flow, empty-state CTAs, and zero mobile overflow', async ({
     page,
     request,
@@ -109,7 +115,54 @@ test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Pollin
       });
     });
 
-    await page.route('**/api/v1/properties/villa-sol*', async (route) => {
+    await page.route('**/api/v1/properties/villa-sol/availability-calendar*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          unitId: 'u-room-2',
+          unitName: 'Room 2',
+          unitType: 'ROOM',
+          currency: 'INR',
+          days: [
+            { date: '2027-10-10', available: true, nightlyPrice: 5000, minNights: 1, rateSource: 'WEEKDAY' },
+            { date: '2027-10-11', available: true, nightlyPrice: 5000, minNights: 1, rateSource: 'WEEKDAY' },
+          ],
+        }),
+      });
+    });
+    await page.route('**/api/v1/properties/villa-sol/reviews*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          summary: {
+            averageRating: 4.9,
+            reviewCount: 2,
+            caretakerAvg: 5.0,
+            cleanlinessAvg: 4.9,
+            connectivityAvg: 4.8,
+            warmthAvg: 5.0,
+          },
+          reviews: [
+            {
+              id: 'r-1',
+              guestDisplayName: 'Aarav M.',
+              overallRating: 5,
+              caretakerScore: 5,
+              cleanlinessScore: 5,
+              connectivityScore: 5,
+              warmthScore: 5,
+              comment: 'Thoughtful mountain hospitality.',
+              stayMonth: 'October 2026',
+              verifiedStay: true,
+              createdAt: new Date().toISOString(),
+            },
+          ],
+        }),
+      });
+    });
+    await page.route(/\/api\/v1\/properties\/villa-sol(\?.*)?$/, async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -133,6 +186,8 @@ test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Pollin
             stayTotal: null,
             nights: null,
             availableUnitCount: 2,
+            averageRating: 4.9,
+            reviewCount: 2,
           },
           units: [
             {
@@ -562,5 +617,242 @@ test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Pollin
       await expect(page.getByTestId('unauthorized-page')).toBeVisible();
     }
     expect(restrictedChunksLoaded).toEqual([]);
+  });
+
+  test('supports interactive map bounds search, dual-month calendar modal, verified reviews, and collaborative /shortlist/:token voting', async ({
+    page,
+  }) => {
+    await page.route('**/api/v1/telemetry/web-vitals', async (route) => {
+      await route.fulfill({ status: 202 });
+    });
+    await page.route('**/api/v1/properties*', async (route) => {
+      const url = route.request().url();
+      const filteredByBounds = url.includes('minLat=');
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          content: filteredByBounds
+            ? [
+                {
+                  id: 'p-muk',
+                  name: 'Nanda Skyglass Chalet',
+                  slug: 'nanda-skyglass-mukteshwar',
+                  city: 'Mukteshwar',
+                  state: 'Uttarakhand',
+                  address: 'Sitla',
+                  latitude: 29.47,
+                  longitude: 79.64,
+                  securityDepositDefault: 14000,
+                  amenities: ['Snow View'],
+                  policies: { altitudeFt: 7200 },
+                  heroImageUrl: null,
+                  bedroomCount: 3,
+                  maxGuests: 9,
+                  startingNightlyPrice: 22000,
+                  stayTotal: null,
+                  nights: null,
+                  availableUnitCount: 3,
+                  averageRating: 4.9,
+                  reviewCount: 2,
+                },
+              ]
+            : [
+                {
+                  id: 'p-muk',
+                  name: 'Nanda Skyglass Chalet',
+                  slug: 'nanda-skyglass-mukteshwar',
+                  city: 'Mukteshwar',
+                  state: 'Uttarakhand',
+                  address: 'Sitla',
+                  latitude: 29.47,
+                  longitude: 79.64,
+                  securityDepositDefault: 14000,
+                  amenities: ['Snow View'],
+                  policies: { altitudeFt: 7200 },
+                  heroImageUrl: null,
+                  bedroomCount: 3,
+                  maxGuests: 9,
+                  startingNightlyPrice: 22000,
+                  stayTotal: null,
+                  nights: null,
+                  availableUnitCount: 3,
+                  averageRating: 4.9,
+                  reviewCount: 2,
+                },
+                {
+                  id: 'p-corb',
+                  name: 'Amrai Safari Homestead',
+                  slug: 'amrai-safari-jim-corbett',
+                  city: 'Jim Corbett',
+                  state: 'Uttarakhand',
+                  address: 'Dhikuli',
+                  latitude: 29.46,
+                  longitude: 79.13,
+                  securityDepositDefault: 15000,
+                  amenities: ['Private Pool'],
+                  policies: { altitudeFt: 1280 },
+                  heroImageUrl: null,
+                  bedroomCount: 4,
+                  maxGuests: 12,
+                  startingNightlyPrice: 24000,
+                  stayTotal: null,
+                  nights: null,
+                  availableUnitCount: 4,
+                  averageRating: 4.8,
+                  reviewCount: 2,
+                },
+              ],
+          page: 0,
+          size: 20,
+          totalElements: filteredByBounds ? 1 : 2,
+          totalPages: 1,
+        }),
+      });
+    });
+
+    await page.goto('/stays/all');
+    await expect(page.getByTestId('stays-map-toggle')).toBeVisible();
+    await page.getByTestId('stays-map-toggle').click();
+    await expect(page.getByTestId('stays-interactive-map')).toBeVisible();
+    await expect(page.getByTestId('map-pin-nanda-skyglass-mukteshwar')).toBeVisible();
+
+    await page.getByTestId('map-search-area-btn').click();
+    await expect(page.getByTestId('villa-card')).toHaveCount(1);
+    await expect(page.getByTestId('stays-open-calendar-btn')).toBeVisible();
+    await page.getByTestId('stays-open-calendar-btn').click();
+    await expect(page.getByTestId('availability-calendar-modal')).toBeVisible();
+    await page.getByTestId('calendar-close-btn').click();
+
+    await page.route('**/api/v1/shortlists', async (route) => {
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          shareToken: 'SHORT123',
+          title: 'Kumaon Group Shortlist',
+          checkIn: null,
+          checkOut: null,
+          adults: 4,
+          children: 0,
+          properties: [
+            {
+              id: 'p-muk',
+              name: 'Nanda Skyglass Chalet',
+              slug: 'nanda-skyglass-mukteshwar',
+              city: 'Mukteshwar',
+              state: 'Uttarakhand',
+              address: 'Sitla',
+              latitude: 29.47,
+              longitude: 79.64,
+              securityDepositDefault: 14000,
+              amenities: ['Snow View'],
+              policies: { altitudeFt: 7200 },
+              heroImageUrl: null,
+              bedroomCount: 3,
+              maxGuests: 9,
+              startingNightlyPrice: 22000,
+              stayTotal: null,
+              nights: null,
+              availableUnitCount: 3,
+              averageRating: 4.9,
+              reviewCount: 2,
+            },
+          ],
+          votes: { 'p-muk': 0 },
+          createdAt: new Date().toISOString(),
+        }),
+      });
+    });
+    let votes = 0;
+    await page.route('**/api/v1/shortlists/SHORT123/vote', async (route) => {
+      votes += 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          shareToken: 'SHORT123',
+          title: 'Kumaon Group Shortlist',
+          checkIn: null,
+          checkOut: null,
+          adults: 4,
+          children: 0,
+          properties: [
+            {
+              id: 'p-muk',
+              name: 'Nanda Skyglass Chalet',
+              slug: 'nanda-skyglass-mukteshwar',
+              city: 'Mukteshwar',
+              state: 'Uttarakhand',
+              address: 'Sitla',
+              latitude: 29.47,
+              longitude: 79.64,
+              securityDepositDefault: 14000,
+              amenities: ['Snow View'],
+              policies: { altitudeFt: 7200 },
+              heroImageUrl: null,
+              bedroomCount: 3,
+              maxGuests: 9,
+              startingNightlyPrice: 22000,
+              stayTotal: null,
+              nights: null,
+              availableUnitCount: 3,
+              averageRating: 4.9,
+              reviewCount: 2,
+            },
+          ],
+          votes: { 'p-muk': votes },
+          createdAt: new Date().toISOString(),
+        }),
+      });
+    });
+    await page.route('**/api/v1/shortlists/SHORT123', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          shareToken: 'SHORT123',
+          title: 'Kumaon Group Shortlist',
+          checkIn: null,
+          checkOut: null,
+          adults: 4,
+          children: 0,
+          properties: [
+            {
+              id: 'p-muk',
+              name: 'Nanda Skyglass Chalet',
+              slug: 'nanda-skyglass-mukteshwar',
+              city: 'Mukteshwar',
+              state: 'Uttarakhand',
+              address: 'Sitla',
+              latitude: 29.47,
+              longitude: 79.64,
+              securityDepositDefault: 14000,
+              amenities: ['Snow View'],
+              policies: { altitudeFt: 7200 },
+              heroImageUrl: null,
+              bedroomCount: 3,
+              maxGuests: 9,
+              startingNightlyPrice: 22000,
+              stayTotal: null,
+              nights: null,
+              availableUnitCount: 3,
+              averageRating: 4.9,
+              reviewCount: 2,
+            },
+          ],
+          votes: { 'p-muk': votes },
+          createdAt: new Date().toISOString(),
+        }),
+      });
+    });
+
+    await page.getByTestId('card-save-btn').first().click();
+    await expect(page.getByTestId('guest-shortlist-create-btn')).toBeVisible();
+    await page.getByTestId('guest-shortlist-create-btn').click();
+    await expect(page).toHaveURL(/\/shortlist\/SHORT123/);
+    await expect(page.getByTestId('shortlist-votes-nanda-skyglass-mukteshwar')).toContainText('0 votes');
+    await page.getByTestId('shortlist-vote-btn-nanda-skyglass-mukteshwar').click();
+    await expect(page.getByTestId('shortlist-votes-nanda-skyglass-mukteshwar')).toContainText('1 vote');
   });
 });

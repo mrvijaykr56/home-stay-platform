@@ -56,6 +56,10 @@ export const routes: Routes = [
         path: 'bookings/:code',
         loadComponent: () => import('./features/guest/booking-status.page').then((m) => m.BookingStatusPageComponent),
       },
+      {
+        path: 'shortlist/:token',
+        loadComponent: () => import('./features/guest/shortlist.page').then((m) => m.ShortlistPageComponent),
+      },
     ],
   },
   { path: '**', redirectTo: '' },

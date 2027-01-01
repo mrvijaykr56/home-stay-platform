@@ -358,9 +358,9 @@ class SearchAndPricingIT {
 							.param("adults", "2"))
 					.andExpect(status().isOk())
 					.andExpect(jsonPath("$.availableUnitIds.length()").value(6));
-			// Without batching: 5 base queries + 6 per-unit override queries = 11 statements.
-			// With batch query: 5 base queries + 1 batch override query = 6 statements max.
-			assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(6L);
+			// Without batching: 6 base queries (property, units, media, meals, availability, review summary) + 6 per-unit override queries = 12 statements.
+			// With batching: 6 base queries + 1 batch override query = 7 statements max (zero N+1).
+			assertThat(stats.getPrepareStatementCount()).isLessThanOrEqualTo(7L);
 		}
 		finally {
 			stats.setStatisticsEnabled(prevStats);

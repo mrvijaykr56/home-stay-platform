@@ -7,10 +7,14 @@ import com.homestay.booking.dto.BookingStatusResponse;
 import com.homestay.booking.entity.BookingEntity;
 import com.homestay.booking.repository.BookingRepository;
 import com.homestay.booking.service.BookingHoldService;
+import com.homestay.booking.service.BookingStatusEventBus;
+import com.homestay.catalog.dto.CreateReviewRequest;
+import com.homestay.catalog.dto.PropertyReviewResponse;
 import com.homestay.catalog.entity.PropertyEntity;
 import com.homestay.catalog.entity.UnitEntity;
 import com.homestay.catalog.repository.PropertyRepository;
 import com.homestay.catalog.repository.UnitRepository;
+import com.homestay.catalog.service.PropertyReviewService;
 import com.homestay.common.auth.UserRole;
 import com.homestay.common.exception.ForbiddenException;
 import com.homestay.common.exception.ResourceNotFoundException;
@@ -35,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequestMapping("/api/v1/bookings")
@@ -46,13 +51,26 @@ public class BookingController {
 	private final FinanceLedgerService financeLedgerService;
 	private final PropertyRepository propertyRepository;
 	private final UnitRepository unitRepository;
+	private final BookingStatusEventBus eventBus;
+	private final PropertyReviewService reviewService;
 
 	public BookingController(
 			BookingHoldService holdService,
 			BookingRepository bookingRepository,
 			InvoiceRepository invoiceRepository,
 			FinanceLedgerService financeLedgerService) {
-		this(holdService, bookingRepository, invoiceRepository, financeLedgerService, null, null);
+		this(holdService, bookingRepository, invoiceRepository, financeLedgerService, null, null, null, null);
+	}
+
+	public BookingController(
+			BookingHoldService holdService,
+			BookingRepository bookingRepository,
+			InvoiceRepository invoiceRepository,
+			FinanceLedgerService financeLedgerService,
+			PropertyRepository propertyRepository,
+			UnitRepository unitRepository) {
+		this(holdService, bookingRepository, invoiceRepository, financeLedgerService,
+				propertyRepository, unitRepository, null, null);
 	}
 
 	@Autowired
@@ -62,13 +80,17 @@ public class BookingController {
 			InvoiceRepository invoiceRepository,
 			FinanceLedgerService financeLedgerService,
 			PropertyRepository propertyRepository,
-			UnitRepository unitRepository) {
+			UnitRepository unitRepository,
+			BookingStatusEventBus eventBus,
+			PropertyReviewService reviewService) {
 		this.holdService = holdService;
 		this.bookingRepository = bookingRepository;
 		this.invoiceRepository = invoiceRepository;
 		this.financeLedgerService = financeLedgerService;
 		this.propertyRepository = propertyRepository;
 		this.unitRepository = unitRepository;
+		this.eventBus = eventBus;
+		this.reviewService = reviewService;
 	}
 
 	@PostMapping("/hold")
@@ -151,6 +173,40 @@ public class BookingController {
 				booking.getRazorpayOrderId(),
 				booking.getExpiresAt(),
 				invoiceNumber));
+	}
+
+	@GetMapping(value = "/{code}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+	@PreAuthorize("hasAnyRole('GUEST', 'ADMIN')")
+	public SseEmitter streamEvents(
+			@PathVariable String code,
+			@AuthenticationPrincipal AuthenticatedUser actor) {
+		BookingEntity booking = findAndAuthorize(code, actor);
+		BookingStatusResponse snapshot = new BookingStatusResponse(
+				booking.getBookingCode(),
+				booking.getStatus(),
+				booking.getSource(),
+				booking.getPropertyId(),
+				booking.getUnitId(),
+				booking.getCheckIn(),
+				booking.getCheckOut(),
+				booking.getAdults(),
+				booking.getChildren(),
+				booking.getTotalPayable(),
+				booking.getSecurityDeposit(),
+				booking.getRazorpayOrderId(),
+				booking.getExpiresAt(),
+				findGuestInvoiceNumber(booking));
+		return eventBus.subscribe(booking.getBookingCode(), snapshot);
+	}
+
+	@PostMapping("/{code}/review")
+	@PreAuthorize("hasAnyRole('GUEST', 'ADMIN')")
+	public ResponseEntity<PropertyReviewResponse> submitReview(
+			@PathVariable String code,
+			@Valid @RequestBody CreateReviewRequest request,
+			@AuthenticationPrincipal AuthenticatedUser actor) {
+		return ResponseEntity.status(HttpStatus.CREATED)
+				.body(reviewService.submitReview(code, request, actor));
 	}
 
 	@GetMapping({"/{code}/invoice", "/{code}/invoice/pdf"})

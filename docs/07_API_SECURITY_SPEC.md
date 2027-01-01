@@ -6,11 +6,17 @@
 | :--- | :--- | :--- |
 | `POST /api/v1/auth/otp/send` | Public | Req: `{ phone }` → Res: `{ ttlSeconds: 300 }`. Redis rate limit: max 3 req / 10 min per phone. |
 | `POST /api/v1/auth/otp/verify` | Public | Req: `{ phone, otp }` → Res: `{ accessToken, user }` + `HttpOnly; Secure; SameSite=Strict` refresh cookie. |
-| `GET /api/v1/properties` | Public | Query: `city, checkIn, checkOut, adults, children, pool, petFriendly, page, size` → Paginated available properties with live stay price. |
+| `GET /api/v1/properties` | Public | Query: `city, checkIn, checkOut, adults, children, pool, petFriendly, minLat, maxLat, minLng, maxLng, tag, sort, page, size` → Paginated available properties with live stay price & review averages. |
 | `GET /api/v1/properties/{slug}` | Public | Full property details, ordered `property_media`, `units`, `meal_plans`, amenities, policies. |
+| `GET /api/v1/properties/{slug}/availability-calendar` | Public | Day-by-day Leaf-Unit resolved availability (`availability_blocks` + un-expired `PENDING` holds), `pricing_overrides`, and `minNights`. |
+| `GET /api/v1/properties/{slug}/reviews` | Public | Verified guest review summary (Caretaker, Cleanliness, Wi-Fi, Warmth sub-scores) & review list. |
+| `POST /api/v1/shortlists` | Public | Creates a shareable group shortlist (`shareToken`) for comparing properties across stay dates. |
+| `GET /api/v1/shortlists/{token}` & `/vote` | Public | Retrieves a group shortlist board and atomically increments property upvotes (`PESSIMISTIC_WRITE`). |
+| `POST /api/v1/telemetry/web-vitals` | Public | Accepts allowlisted Core Web Vitals (`LCP`, `INP`, `CLS`, `TTFB`, `FCP`) & guest funnel step events (`202 Accepted`, zero PII). |
 | `POST /api/v1/bookings/quote` | Public | Req: `{ unitId, checkIn, checkOut, adults, children, mealPlanId, couponCode }` → Exact `BigDecimal` breakdown (Tariff, Extra Guests, Meals, Discount, CGST/SGST/IGST, Security Deposit, Total). |
 | `POST /api/v1/bookings/hold` | `GUEST` | Header: `Idempotency-Key` (mandatory). Acquires Redis locks (`unit_id ASC`, 10-min TTL) → Res `201`: `{ bookingCode, razorpayOrderId, expiresAt }`. Returns `409 Conflict` if unavailable. |
-| `GET /api/v1/bookings/{code}/status` | `GUEST` | Lightweight polling endpoint for `/bookings/{code}` confirmation screen (`PENDING`, `CONFIRMED`, `EXPIRED`). |
+| `GET /api/v1/bookings/{code}/status` & `/events` | `GUEST` | Lightweight polling endpoint and `text/event-stream` SSE stream for `/bookings/{code}` confirmation (`PENDING`, `CONFIRMED`, `EXPIRED`). |
+| `POST /api/v1/bookings/{code}/review` | `GUEST` | Gated strictly to `COMPLETED` bookings belonging to the guest (`1` verified review per booking; `409` duplicate). |
 | `POST /api/v1/bookings/{code}/kyc` | `GUEST` | Uploads government ID image to **private** R2 bucket; records `guest_kyc`. |
 | `POST /api/v1/webhooks/razorpay` | System | Header: `X-Razorpay-Signature`. Verifies HMAC-SHA256, idempotently confirms booking, inserts Leaf-Unit `availability_blocks`, `invoices`, `payout_ledger`, and `outbox_events`. |
 | `POST /api/v1/owner/blocks` | `OWNER` | Req: `{ propertyId, unitId, startDate, endDate, reason }` → Blocks physical rooms (`OWNER_BLOCK`). |

@@ -119,4 +119,16 @@ public interface BookingRepository extends JpaRepository<BookingEntity, UUID> {
 			@Param("checkInOnOrBefore") LocalDate checkInOnOrBefore,
 			@Param("checkOutAfter") LocalDate checkOutAfter,
 			@Param("statuses") List<BookingStatus> statuses);
+
+	@Query(value = """
+			SELECT * FROM bookings b
+			WHERE b.status = 'PENDING'
+			  AND b.expires_at > NOW()
+			  AND b.unit_id IN (:relatedUnitIds)
+			  AND daterange(b.check_in, b.check_out, '[)') && daterange(CAST(:fromDate AS date), CAST(:toDate AS date), '[)')
+			""", nativeQuery = true)
+	List<BookingEntity> findActiveHoldsOverlappingRange(
+			@Param("relatedUnitIds") List<UUID> relatedUnitIds,
+			@Param("fromDate") LocalDate fromDate,
+			@Param("toDate") LocalDate toDate);
 }

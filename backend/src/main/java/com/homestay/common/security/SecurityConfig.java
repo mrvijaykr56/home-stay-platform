@@ -1,6 +1,7 @@
 package com.homestay.common.security;
 
 import com.homestay.common.config.CorsProperties;
+import jakarta.servlet.DispatcherType;
 import java.util.List;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -64,6 +65,7 @@ public class SecurityConfig {
 						.authenticationEntryPoint(securityExceptionHandler)
 						.accessDeniedHandler(securityExceptionHandler))
 				.authorizeHttpRequests(auth -> auth
+						.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
 						.requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 						.requestMatchers(HttpMethod.POST,
 								"/api/v1/auth/otp/send",
@@ -72,10 +74,16 @@ public class SecurityConfig {
 								"/api/v1/auth/refresh",
 								"/api/v1/auth/logout",
 								"/api/v1/bookings/quote",
+								"/api/v1/shortlists",
+								"/api/v1/shortlists/*/vote",
+								"/api/v1/telemetry/web-vitals",
 								"/api/v1/webhooks/razorpay").permitAll()
 						.requestMatchers(HttpMethod.GET,
 								"/api/v1/properties",
 								"/api/v1/properties/*",
+								"/api/v1/properties/*/availability-calendar",
+								"/api/v1/properties/*/reviews",
+								"/api/v1/shortlists/*",
 								"/api/v1/dev/storage/private",
 								"/media/**",
 								"/actuator/health",

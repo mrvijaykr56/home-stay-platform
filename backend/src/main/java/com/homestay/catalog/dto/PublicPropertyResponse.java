@@ -30,7 +30,9 @@ public record PublicPropertyResponse(
 		BigDecimal startingNightlyPrice,
 		BigDecimal stayTotal,
 		Integer nights,
-		int availableUnitCount
+		int availableUnitCount,
+		Double averageRating,
+		int reviewCount
 ) {
 	public static PublicPropertyResponse from(
 			PropertyEntity e,
@@ -52,7 +54,9 @@ public record PublicPropertyResponse(
 				startingNightlyPrice,
 				stayTotal,
 				nights,
-				availableUnitCount);
+				availableUnitCount,
+				null,
+				0);
 	}
 
 	public static PublicPropertyResponse from(
@@ -76,7 +80,9 @@ public record PublicPropertyResponse(
 				startingNightlyPrice,
 				stayTotal,
 				nights,
-				availableUnitCount);
+				availableUnitCount,
+				null,
+				0);
 	}
 
 	public static PublicPropertyResponse from(
@@ -91,6 +97,36 @@ public record PublicPropertyResponse(
 			BigDecimal stayTotal,
 			Integer nights,
 			int availableUnitCount) {
+		return from(
+				e,
+				heroImageUrl,
+				previewMediaUrls,
+				videoUrl,
+				hasPanorama360,
+				bedroomCount,
+				maxGuests,
+				startingNightlyPrice,
+				stayTotal,
+				nights,
+				availableUnitCount,
+				null,
+				0);
+	}
+
+	public static PublicPropertyResponse from(
+			PropertyEntity e,
+			String heroImageUrl,
+			List<String> previewMediaUrls,
+			String videoUrl,
+			boolean hasPanorama360,
+			int bedroomCount,
+			int maxGuests,
+			BigDecimal startingNightlyPrice,
+			BigDecimal stayTotal,
+			Integer nights,
+			int availableUnitCount,
+			Double averageRating,
+			int reviewCount) {
 		return new PublicPropertyResponse(
 				e.getId(),
 				e.getName(),
@@ -112,6 +148,8 @@ public record PublicPropertyResponse(
 				startingNightlyPrice,
 				stayTotal,
 				nights,
-				availableUnitCount);
+				availableUnitCount,
+				averageRating,
+				reviewCount);
 	}
 }

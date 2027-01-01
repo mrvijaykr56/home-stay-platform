@@ -10,8 +10,10 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
-import { AuthStateService, defaultLandingRouteForRole } from '@homestay/shared-models';
+import { AuthStateService, ToastService, defaultLandingRouteForRole, parseProblemError } from '@homestay/shared-models';
 import { filter } from 'rxjs';
+import { GuestShortlistStoreService } from './guest-shortlist-store.service';
+import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
 
 const CONCIERGE_WA_URL =
   'https://wa.me/919800000000?text=Hi%20Haven%20%26%20Hearth%20Concierge%2C%20I%27d%20like%20help%20planning%20an%20Uttarakhand%20villa%20stay.';
@@ -79,6 +81,19 @@ const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
               WhatsApp Concierge
             </a>
 
+            @if (shortlistStore.savedCount() > 0) {
+              <button
+                type="button"
+                (click)="openSharedShortlist()"
+                [disabled]="creatingShortlist()"
+                data-testid="guest-shortlist-create-btn"
+                class="inline-flex items-center gap-1.5 rounded-full border border-[#9A4E2A]/40 bg-[#F2ECE4] px-3 py-1.5 text-xs font-semibold text-[#9A4E2A] transition hover:bg-[#9A4E2A] hover:text-white disabled:opacity-50"
+              >
+                <span>Shortlist ({{ shortlistStore.savedCount() }})</span>
+                <span class="hidden sm:inline">· Share</span>
+              </button>
+            }
+
             @if (auth.user(); as user) {
               @if (user.role !== 'GUEST') {
                 <a
@@ -114,6 +129,15 @@ const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
       </header>
 
       <main class="flex-1">
+        @if (isOffline()) {
+          <div
+            class="border-b border-[#B45309]/30 bg-[#FEF3C7] px-4 py-2 text-center text-xs font-medium text-[#B45309]"
+            role="status"
+            data-testid="offline-banner"
+          >
+            You appear to be offline in a low-connectivity hill zone — cached stays and itinerary details remain viewable.
+          </div>
+        }
         <router-outlet />
       </main>
 
@@ -178,14 +202,19 @@ const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
 })
 export class GuestShellComponent implements OnInit {
   readonly auth = inject(AuthStateService);
+  readonly shortlistStore = inject(GuestShortlistStoreService);
   readonly conciergeUrl = CONCIERGE_WA_URL;
   readonly footerDestinations = FOOTER_DESTINATIONS;
   private readonly router = inject(Router);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly toast = inject(ToastService);
+  private readonly telemetry = inject(WebVitalsTelemetryService);
 
   readonly currentUrl = signal(this.router.url || '/');
   readonly scrolled = signal(false);
+  readonly isOffline = signal(false);
+  readonly creatingShortlist = signal(false);
 
   readonly isHomeRoute = computed(() => {
     const clean = this.currentUrl().split('?')[0].split('#')[0];
@@ -210,9 +239,43 @@ export class GuestShellComponent implements OnInit {
 
     if (isPlatformBrowser(this.platformId)) {
       this.onScroll();
+      this.telemetry.startObservers();
+      this.isOffline.set(typeof navigator !== 'undefined' && navigator.onLine === false);
+      const onOnline = () => this.isOffline.set(false);
+      const onOffline = () => this.isOffline.set(true);
       window.addEventListener('scroll', this.onScroll, { passive: true });
-      this.destroyRef.onDestroy(() => window.removeEventListener('scroll', this.onScroll));
+      window.addEventListener('online', onOnline);
+      window.addEventListener('offline', onOffline);
+      this.destroyRef.onDestroy(() => {
+        window.removeEventListener('scroll', this.onScroll);
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+      });
     }
+  }
+
+  openSharedShortlist(): void {
+    const ids = this.shortlistStore.savedIds();
+    if (ids.length === 0 || this.creatingShortlist()) return;
+    this.creatingShortlist.set(true);
+    this.shortlistStore
+      .createShortlist({
+        title: 'Uttarakhand Group Shortlist',
+        adults: 4,
+        children: 0,
+        propertyIds: ids,
+      })
+      .subscribe({
+        next: (created) => {
+          this.creatingShortlist.set(false);
+          this.toast.success('Shareable group shortlist ready!');
+          void this.router.navigate(['/shortlist', created.shareToken]);
+        },
+        error: (err) => {
+          this.creatingShortlist.set(false);
+          this.toast.error(parseProblemError(err, 'Unable to create shareable shortlist right now.').message);
+        },
+      });
   }
 
   portalRoute(role: 'GUEST' | 'OWNER' | 'CARETAKER' | 'ADMIN'): string {

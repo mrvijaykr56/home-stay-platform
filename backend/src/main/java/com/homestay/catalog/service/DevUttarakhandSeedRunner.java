@@ -4,6 +4,7 @@ import com.homestay.catalog.entity.CouponEntity;
 import com.homestay.catalog.entity.MealPlanEntity;
 import com.homestay.catalog.entity.PropertyEntity;
 import com.homestay.catalog.entity.PropertyMediaEntity;
+import com.homestay.catalog.entity.PropertyReviewEntity;
 import com.homestay.catalog.entity.UnitEntity;
 import com.homestay.catalog.enums.DiscountType;
 import com.homestay.catalog.enums.PropertyMediaType;
@@ -12,6 +13,7 @@ import com.homestay.catalog.repository.CouponRepository;
 import com.homestay.catalog.repository.MealPlanRepository;
 import com.homestay.catalog.repository.PropertyMediaRepository;
 import com.homestay.catalog.repository.PropertyRepository;
+import com.homestay.catalog.repository.PropertyReviewRepository;
 import com.homestay.catalog.repository.UnitRepository;
 import com.homestay.common.auth.UserEntity;
 import com.homestay.common.auth.UserRepository;
@@ -45,6 +47,7 @@ import java.util.stream.Stream;
 import javax.imageio.ImageIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
@@ -54,7 +57,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Idempotent dev-profile seeder ensuring Uttarakhand properties, units, media, meal plans,
- * pricing overrides, active GST tax slabs, and promotional coupons are always present in dev.
+ * pricing overrides, active GST tax slabs, promotional coupons, and historical verified reviews exist in dev.
  */
 @Component
 @Profile("dev")
@@ -73,6 +76,7 @@ public class DevUttarakhandSeedRunner implements ApplicationRunner {
 	private final ObjectStorageAdapter storageAdapter;
 	private final StorageProperties storageProperties;
 	private final PasswordEncoder passwordEncoder;
+	private final PropertyReviewRepository reviewRepository;
 
 	public DevUttarakhandSeedRunner(
 			UserRepository userRepository,
@@ -86,6 +90,25 @@ public class DevUttarakhandSeedRunner implements ApplicationRunner {
 			ObjectStorageAdapter storageAdapter,
 			StorageProperties storageProperties,
 			PasswordEncoder passwordEncoder) {
+		this(userRepository, propertyRepository, unitRepository, mediaRepository, mealPlanRepository,
+				overrideRepository, taxRuleRepository, couponRepository, storageAdapter,
+				storageProperties, passwordEncoder, null);
+	}
+
+	@Autowired
+	public DevUttarakhandSeedRunner(
+			UserRepository userRepository,
+			PropertyRepository propertyRepository,
+			UnitRepository unitRepository,
+			PropertyMediaRepository mediaRepository,
+			MealPlanRepository mealPlanRepository,
+			PricingOverrideRepository overrideRepository,
+			TaxRuleRepository taxRuleRepository,
+			CouponRepository couponRepository,
+			ObjectStorageAdapter storageAdapter,
+			StorageProperties storageProperties,
+			PasswordEncoder passwordEncoder,
+			PropertyReviewRepository reviewRepository) {
 		this.userRepository = userRepository;
 		this.propertyRepository = propertyRepository;
 		this.unitRepository = unitRepository;
@@ -97,6 +120,7 @@ public class DevUttarakhandSeedRunner implements ApplicationRunner {
 		this.storageAdapter = storageAdapter;
 		this.storageProperties = storageProperties;
 		this.passwordEncoder = passwordEncoder;
+		this.reviewRepository = reviewRepository;
 	}
 
 	@Override
@@ -108,7 +132,19 @@ public class DevUttarakhandSeedRunner implements ApplicationRunner {
 			ensureVillaSeeded(spec);
 		}
 		ensureRichMediaForExistingProperties();
+		ensureReviewsForExistingProperties();
 		log.info("Dev Uttarakhand catalog seed verified across {} estates", propertyRepository.count());
+	}
+
+	private void ensureReviewsForExistingProperties() {
+		if (reviewRepository == null) {
+			return;
+		}
+		for (PropertyEntity property : propertyRepository.findAll()) {
+			if (property.isPublished() && reviewRepository.countByPropertyId(property.getId()) == 0) {
+				seedReviewsForProperty(property);
+			}
+		}
 	}
 
 	private void ensureRichMediaForExistingProperties() {
@@ -352,6 +388,38 @@ public class DevUttarakhandSeedRunner implements ApplicationRunner {
 		if (mediaRepository.findByPropertyIdOrderByHeroDescDisplayOrderAscCreatedAtAsc(property.getId()).isEmpty()) {
 			seedDefaultGallery(property, spec.captions());
 		}
+		if (reviewRepository != null && reviewRepository.countByPropertyId(property.getId()) == 0) {
+			seedReviewsForProperty(property);
+		}
+	}
+
+	private void seedReviewsForProperty(PropertyEntity property) {
+		PropertyReviewEntity r1 = new PropertyReviewEntity();
+		r1.setPropertyId(property.getId());
+		r1.setGuestDisplayName("Aarav M.");
+		r1.setOverallRating(5);
+		r1.setCaretakerScore(5);
+		r1.setCleanlinessScore(5);
+		r1.setConnectivityScore(5);
+		r1.setWarmthScore(5);
+		r1.setStayMonth("October 2026");
+		r1.setVerifiedStay(true);
+		r1.setComment("Woke up to crisp mountain views at " + property.getName()
+				+ ". The caretaker team prepared unforgettable Pahadi dinners and kept the hearth warm all evening.");
+		reviewRepository.save(r1);
+
+		PropertyReviewEntity r2 = new PropertyReviewEntity();
+		r2.setPropertyId(property.getId());
+		r2.setGuestDisplayName("Meera S.");
+		r2.setOverallRating(5);
+		r2.setCaretakerScore(5);
+		r2.setCleanlinessScore(5);
+		r2.setConnectivityScore(4);
+		r2.setWarmthScore(5);
+		r2.setStayMonth("November 2026");
+		r2.setVerifiedStay(true);
+		r2.setComment("Spotless linen, seamless fiber Wi-Fi for remote calls, and effortless direct check-in with our extended family.");
+		reviewRepository.save(r2);
 	}
 
 	private void seedDefaultGallery(PropertyEntity property, List<String> captions) {

@@ -1,15 +1,17 @@
 import { Component, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { GuestAvailabilityCalendarComponent } from './guest-availability-calendar.component';
+import { GuestNumberStepperComponent } from './guest-number-stepper.component';
 
 @Component({
   selector: 'app-guest-search-pill',
-  imports: [FormsModule],
+  imports: [FormsModule, GuestNumberStepperComponent, GuestAvailabilityCalendarComponent],
   template: `
     <form
       (ngSubmit)="searchSubmitted.emit()"
-      class="relative mx-auto grid w-full max-w-5xl gap-3 rounded-2xl border border-[#E7E0D6] bg-white/95 p-3.5 text-[#1C1917] shadow-pill backdrop-blur-md lg:grid-cols-12 lg:items-center lg:gap-0 lg:rounded-full lg:p-2 lg:pl-6"
+      class="relative mx-auto grid w-full max-w-5xl gap-3 rounded-2xl border border-[#E7E0D6] bg-white/95 p-3.5 text-[#1C1917] shadow-pill backdrop-blur-md lg:grid-cols-12 lg:items-center lg:gap-2 lg:rounded-full lg:p-2 lg:pl-6"
     >
-      <div class="relative lg:col-span-3 lg:border-r lg:border-[#E7E0D6] lg:pr-4">
+      <div class="relative lg:col-span-3 lg:border-r lg:border-[#E7E0D6] lg:pr-3">
         <label for="pill-city" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
           Destination
         </label>
@@ -46,7 +48,7 @@ import { FormsModule } from '@angular/forms';
         }
       </div>
 
-      <div class="grid grid-cols-2 gap-2 lg:col-span-4 lg:border-r lg:border-[#E7E0D6] lg:px-4">
+      <div class="grid grid-cols-2 items-end gap-2 lg:col-span-3 lg:border-r lg:border-[#E7E0D6] lg:pr-3">
         <div>
           <label for="pill-checkin" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
             Check-in
@@ -62,9 +64,19 @@ import { FormsModule } from '@angular/forms';
           />
         </div>
         <div>
-          <label for="pill-checkout" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
-            Check-out
-          </label>
+          <div class="flex items-center justify-between">
+            <label for="pill-checkout" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
+              Check-out
+            </label>
+            <button
+              type="button"
+              (click)="calendarOpen.set(true)"
+              data-testid="search-open-calendar-btn"
+              class="text-[10px] font-semibold text-[#1F3A32] hover:underline"
+            >
+              Calendar
+            </button>
+          </div>
           <input
             id="pill-checkout"
             type="date"
@@ -77,65 +89,44 @@ import { FormsModule } from '@angular/forms';
         </div>
       </div>
 
-      <div class="grid grid-cols-3 gap-2 lg:col-span-3 lg:px-4">
-        <div>
-          <label for="pill-adults" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
-            Adults
-          </label>
-          <input
-            id="pill-adults"
-            type="number"
-            min="1"
-            max="20"
-            [ngModel]="adults()"
-            (ngModelChange)="adults.set(toPositiveInt($event, 1))"
-            name="adults"
-            aria-label="Adults"
-            data-testid="search-adults-input"
-            class="tabular-nums mt-0.5 w-full bg-transparent text-sm font-medium text-[#1C1917] focus:outline-none"
-          />
-        </div>
-        <div>
-          <label for="pill-children" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
-            Children
-          </label>
-          <input
-            id="pill-children"
-            type="number"
-            min="0"
-            max="10"
-            [ngModel]="children()"
-            (ngModelChange)="children.set(toNonNegativeInt($event))"
-            name="children"
-            aria-label="Children"
-            data-testid="search-children-input"
-            class="tabular-nums mt-0.5 w-full bg-transparent text-sm font-medium text-[#1C1917] focus:outline-none"
-          />
-        </div>
-        <div>
-          <label for="pill-pets" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
-            Pets
-          </label>
-          <input
-            id="pill-pets"
-            type="number"
-            min="0"
-            max="10"
-            [ngModel]="pets()"
-            (ngModelChange)="pets.set(toNonNegativeInt($event))"
-            name="pets"
-            aria-label="Pets"
-            data-testid="search-pets-input"
-            class="tabular-nums mt-0.5 w-full bg-transparent text-sm font-medium text-[#1C1917] focus:outline-none"
-          />
-        </div>
+      <div class="grid grid-cols-3 gap-1.5 lg:col-span-4 lg:pr-2">
+        <app-guest-number-stepper
+          [(value)]="adults"
+          [min]="1"
+          [max]="20"
+          label="Adults"
+          ariaLabel="Adults"
+          inputId="pill-adults"
+          name="adults"
+          inputTestId="search-adults-input"
+        />
+        <app-guest-number-stepper
+          [(value)]="children"
+          [min]="0"
+          [max]="12"
+          label="Children"
+          ariaLabel="Children"
+          inputId="pill-children"
+          name="children"
+          inputTestId="search-children-input"
+        />
+        <app-guest-number-stepper
+          [(value)]="pets"
+          [min]="0"
+          [max]="10"
+          label="Pets"
+          ariaLabel="Pets"
+          inputId="pill-pets"
+          name="pets"
+          inputTestId="search-pets-input"
+        />
       </div>
 
       <div class="lg:col-span-2 lg:flex lg:justify-end">
         <button
           type="submit"
           data-testid="search-submit-btn"
-          class="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1F3A32] px-5 py-3 text-sm font-semibold text-[#FAF8F5] transition hover:bg-[#162B25] lg:w-auto"
+          class="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1F3A32] px-4 py-3 text-sm font-semibold text-[#FAF8F5] transition hover:bg-[#162B25] lg:w-auto"
         >
           <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
@@ -144,6 +135,14 @@ import { FormsModule } from '@angular/forms';
         </button>
       </div>
     </form>
+
+    @defer (when calendarOpen(); prefetch on idle) {
+      <app-guest-availability-calendar
+        [(open)]="calendarOpen"
+        [(checkIn)]="checkIn"
+        [(checkOut)]="checkOut"
+      />
+    }
   `,
 })
 export class SearchPillComponent {
@@ -156,6 +155,7 @@ export class SearchPillComponent {
 
   readonly searchSubmitted = output<void>();
   readonly showCitySuggestions = signal(false);
+  readonly calendarOpen = signal(false);
 
   readonly quickCities = [
     'Mukteshwar',
@@ -174,15 +174,5 @@ export class SearchPillComponent {
 
   hideCitySuggestionsSoon(): void {
     setTimeout(() => this.showCitySuggestions.set(false), 120);
-  }
-
-  toPositiveInt(val: unknown, fallback: number): number {
-    const n = Number(val);
-    return Number.isFinite(n) && n >= 1 ? Math.trunc(n) : fallback;
-  }
-
-  toNonNegativeInt(val: unknown): number {
-    const n = Number(val);
-    return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : 0;
   }
 }

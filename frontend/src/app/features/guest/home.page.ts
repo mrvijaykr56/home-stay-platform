@@ -1,10 +1,7 @@
 import { NgOptimizedImage, isPlatformBrowser } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
-  AuthStateService,
-  PageResponse,
   PublicPropertyDto,
   extractMountainMetadata,
   normalizeMediaUrl,
@@ -12,7 +9,9 @@ import {
 } from '@homestay/shared-models';
 import { SearchPillComponent } from './components/search-pill.component';
 import { VillaCardComponent } from './components/villa-card.component';
+import { GuestCatalogStoreService } from './guest-catalog-store.service';
 import { SeoJsonLdService } from './seo-jsonld.service';
+import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
 
 type ExperienceFilter =
   | 'all'
@@ -115,7 +114,7 @@ const EXPERIENCE_CHIPS: ExperienceChip[] = [
           [class.animate-ken-burns]="!effectiveHeroPaused()"
           class="absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-700"
         />
-        @if (isBrowser && slide.videoUrl && !effectiveHeroPaused()) {
+        @if (isBrowser && slide.videoUrl && !effectiveHeroPaused() && !catalogStore.isSaveDataPreferred()) {
           <video
             [src]="slide.videoUrl"
             [poster]="slide.imageUrl"
@@ -317,10 +316,10 @@ const EXPERIENCE_CHIPS: ExperienceChip[] = [
   `,
 })
 export class HomePageComponent implements OnInit {
-  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly seo = inject(SeoJsonLdService);
-  private readonly auth = inject(AuthStateService);
+  readonly catalogStore = inject(GuestCatalogStoreService);
+  private readonly telemetry = inject(WebVitalsTelemetryService);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
   readonly isBrowser = isPlatformBrowser(this.platformId);
@@ -421,6 +420,7 @@ export class HomePageComponent implements OnInit {
       url: 'https://havenandhearth.in/',
     });
     if (this.isBrowser) {
+      this.telemetry.startObservers();
       if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
         this.heroAutoplayPaused.set(true);
       }
@@ -441,7 +441,7 @@ export class HomePageComponent implements OnInit {
   loadFeatured(): void {
     this.loading.set(true);
     this.loadError.set(null);
-    this.http.get<PageResponse<PublicPropertyDto>>(`${this.auth.apiBaseUrl}/api/v1/properties`).subscribe({
+    this.catalogStore.getPropertiesCached().subscribe({
       next: (page) => {
         this.properties.set(page.content);
         this.loading.set(false);

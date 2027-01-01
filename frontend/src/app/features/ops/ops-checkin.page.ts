@@ -1,5 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, PLATFORM_ID, effect, inject, input, signal } from '@angular/core';
+import { Component, PLATFORM_ID, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -172,12 +172,14 @@ export class OpsCheckinPageComponent {
   constructor() {
     effect(() => {
       this.bookingCode();
-      this.detail.set(null);
-      this.signedUrlInfo.set(null);
-      this.statusMsg.set(null);
-      this.errorMsg.set(null);
-      this.guestName = '';
-      this.loadDetail();
+      untracked(() => {
+        this.detail.set(null);
+        this.signedUrlInfo.set(null);
+        this.statusMsg.set(null);
+        this.errorMsg.set(null);
+        this.guestName = '';
+        this.loadDetail();
+      });
     });
   }
 

@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -38,6 +40,7 @@ import com.homestay.catalog.enums.UnitType;
 import com.homestay.catalog.repository.MealPlanRepository;
 import com.homestay.catalog.repository.PropertyMediaRepository;
 import com.homestay.catalog.repository.PropertyRepository;
+import com.homestay.catalog.repository.PropertyReviewRepository;
 import com.homestay.catalog.repository.UnitRepository;
 
 @Service
@@ -46,6 +49,10 @@ public class PropertySearchService {
 	private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 	private static final int MAX_SEARCH_NIGHTS = 365;
 	private static final int MAX_GUEST_COUNT = 50;
+	private static final BigDecimal MIN_LAT = new BigDecimal("-90");
+	private static final BigDecimal MAX_LAT = new BigDecimal("90");
+	private static final BigDecimal MIN_LNG = new BigDecimal("-180");
+	private static final BigDecimal MAX_LNG = new BigDecimal("180");
 
 	private final PropertyRepository propertyRepository;
 	private final UnitRepository unitRepository;
@@ -54,6 +61,7 @@ public class PropertySearchService {
 	private final PricingOverrideRepository overrideRepository;
 	private final LeafUnitAvailabilityRepository availabilityRepository;
 	private final PricingService pricingService;
+	private final PropertyReviewRepository reviewRepository;
 
 	public PropertySearchService(
 			PropertyRepository propertyRepository,
@@ -63,6 +71,20 @@ public class PropertySearchService {
 			PricingOverrideRepository overrideRepository,
 			LeafUnitAvailabilityRepository availabilityRepository,
 			PricingService pricingService) {
+		this(propertyRepository, unitRepository, mediaRepository, mealPlanRepository,
+				overrideRepository, availabilityRepository, pricingService, null);
+	}
+
+	@Autowired
+	public PropertySearchService(
+			PropertyRepository propertyRepository,
+			UnitRepository unitRepository,
+			PropertyMediaRepository mediaRepository,
+			MealPlanRepository mealPlanRepository,
+			PricingOverrideRepository overrideRepository,
+			LeafUnitAvailabilityRepository availabilityRepository,
+			PricingService pricingService,
+			PropertyReviewRepository reviewRepository) {
 		this.propertyRepository = propertyRepository;
 		this.unitRepository = unitRepository;
 		this.mediaRepository = mediaRepository;
@@ -70,6 +92,7 @@ public class PropertySearchService {
 		this.overrideRepository = overrideRepository;
 		this.availabilityRepository = availabilityRepository;
 		this.pricingService = pricingService;
+		this.reviewRepository = reviewRepository;
 	}
 
 	@Transactional(readOnly = true)
@@ -126,7 +149,34 @@ public class PropertySearchService {
 			BigDecimal minPrice,
 			BigDecimal maxPrice,
 			Pageable pageable) {
+		return search(city, checkIn, checkOut, adults, children, pets, pool, petFriendly, lawn, wifi,
+				tag, sort, bedrooms, minPrice, maxPrice, null, null, null, null, pageable);
+	}
+
+	@Transactional(readOnly = true)
+	public Page<PublicPropertyResponse> search(
+			String city,
+			LocalDate checkIn,
+			LocalDate checkOut,
+			int adults,
+			int children,
+			int pets,
+			Boolean pool,
+			Boolean petFriendly,
+			Boolean lawn,
+			Boolean wifi,
+			String tag,
+			String sort,
+			Integer bedrooms,
+			BigDecimal minPrice,
+			BigDecimal maxPrice,
+			BigDecimal minLat,
+			BigDecimal maxLat,
+			BigDecimal minLng,
+			BigDecimal maxLng,
+			Pageable pageable) {
 		validateSearchInputs(checkIn, checkOut, adults, children, pets, bedrooms, minPrice, maxPrice);
+		validateGeoBounds(minLat, maxLat, minLng, maxLng);
 		int totalGuests = adults + children;
 		boolean hasDates = checkIn != null && checkOut != null;
 		Integer nights = hasDates ? (int) ChronoUnit.DAYS.between(checkIn, checkOut) : null;
@@ -134,6 +184,7 @@ public class PropertySearchService {
 
 		List<PropertyEntity> published = propertyRepository.findByPublishedTrue(Pageable.unpaged()).getContent().stream()
 				.filter(p -> matchesCity(p, city))
+				.filter(p -> matchesGeoBounds(p, minLat, maxLat, minLng, maxLng))
 				.filter(p -> !Boolean.TRUE.equals(pool) || hasAmenityToken(p, "pool"))
 				.filter(p -> !requirePetFriendly || hasAmenityToken(p, "petfriendly", "petsallowed"))
 				.filter(p -> !Boolean.TRUE.equals(lawn) || hasAmenityToken(p, "lawn"))
@@ -151,6 +202,7 @@ public class PropertySearchService {
 		Map<UUID, List<PropertyMediaEntity>> mediaByProperty = mediaRepository
 				.findByPropertyIdInOrderByHeroDescDisplayOrderAscCreatedAtAsc(propertyIds)
 				.stream().collect(Collectors.groupingBy(PropertyMediaEntity::getPropertyId));
+		Map<UUID, RatingSummary> ratingsByProperty = loadRatingsByPropertyId(propertyIds);
 
 		Set<UUID> availableUnitIds = hasDates
 				? new HashSet<>(availabilityRepository.findAvailableUnitIds(checkIn, checkOut, totalGuests))
@@ -220,6 +272,7 @@ public class PropertySearchService {
 
 			List<PropertyMediaEntity> media = mediaByProperty.getOrDefault(property.getId(), List.of());
 			MediaProjection projection = projectMedia(media);
+			RatingSummary rating = ratingsByProperty.getOrDefault(property.getId(), RatingSummary.EMPTY);
 
 			matched.add(PublicPropertyResponse.from(
 					property,
@@ -232,7 +285,9 @@ public class PropertySearchService {
 					startingNightly,
 					stayTotal,
 					nights,
-					matchingUnits.size()));
+					matchingUnits.size(),
+					rating.averageRating(),
+					rating.reviewCount()));
 		}
 
 		sortResponses(matched, sort);
@@ -292,6 +347,8 @@ public class PropertySearchService {
 				.min(BigDecimal::compareTo)
 				.orElse(null);
 		int availableCount = availableUnitIds != null ? availableUnitIds.size() : units.size();
+		RatingSummary rating = loadRatingsByPropertyId(List.of(property.getId()))
+				.getOrDefault(property.getId(), RatingSummary.EMPTY);
 
 		PublicPropertyResponse summary = PublicPropertyResponse.from(
 				property,
@@ -304,8 +361,120 @@ public class PropertySearchService {
 				startingNightly,
 				null,
 				null,
-				availableCount);
+				availableCount,
+				rating.averageRating(),
+				rating.reviewCount());
 		return new PublicPropertyDetailResponse(summary, units, media, mealPlans, availableUnitIds);
+	}
+
+	@Transactional(readOnly = true)
+	public List<PublicPropertyResponse> getPublishedSummariesByIds(
+			Collection<UUID> propertyIds,
+			LocalDate checkIn,
+			LocalDate checkOut,
+			int adults,
+			int children) {
+		if (propertyIds == null || propertyIds.isEmpty()) {
+			return List.of();
+		}
+		validateSearchInputs(checkIn, checkOut, Math.max(1, adults), Math.max(0, children), 0, null, null, null);
+		List<UUID> orderedIds = propertyIds.stream().filter(Objects::nonNull).distinct().toList();
+		Map<UUID, PropertyEntity> publishedById = propertyRepository.findAllById(orderedIds).stream()
+				.filter(PropertyEntity::isPublished)
+				.collect(Collectors.toMap(PropertyEntity::getId, p -> p));
+		if (publishedById.isEmpty()) {
+			return List.of();
+		}
+
+		List<UUID> foundIds = orderedIds.stream().filter(publishedById::containsKey).toList();
+		Map<UUID, List<UnitEntity>> unitsByProperty = unitRepository
+				.findByPropertyIdInAndActiveTrueOrderByUnitTypeAscNameAsc(foundIds)
+				.stream().collect(Collectors.groupingBy(UnitEntity::getPropertyId));
+		Map<UUID, List<PropertyMediaEntity>> mediaByProperty = mediaRepository
+				.findByPropertyIdInOrderByHeroDescDisplayOrderAscCreatedAtAsc(foundIds)
+				.stream().collect(Collectors.groupingBy(PropertyMediaEntity::getPropertyId));
+		Map<UUID, RatingSummary> ratingsByProperty = loadRatingsByPropertyId(foundIds);
+
+		boolean hasDates = checkIn != null && checkOut != null;
+		Integer nights = hasDates ? (int) ChronoUnit.DAYS.between(checkIn, checkOut) : null;
+		int totalGuests = Math.max(1, adults) + Math.max(0, children);
+		Set<UUID> availableUnitIds = (hasDates && availabilityRepository != null)
+				? new HashSet<>(availabilityRepository.findAvailableUnitIds(checkIn, checkOut, totalGuests))
+				: Set.of();
+
+		Set<UUID> candidateUnitIds = (hasDates && !availableUnitIds.isEmpty())
+				? unitsByProperty.values().stream()
+						.flatMap(List::stream)
+						.map(UnitEntity::getId)
+						.filter(availableUnitIds::contains)
+						.collect(Collectors.toSet())
+				: Set.of();
+		Map<UUID, List<PricingOverrideEntity>> overridesByUnit = loadOverlappingOverridesByUnit(
+				candidateUnitIds, checkIn, checkOut);
+
+		List<PublicPropertyResponse> summaries = new ArrayList<>();
+		for (UUID id : foundIds) {
+			PropertyEntity property = publishedById.get(id);
+			List<UnitEntity> allUnits = unitsByProperty.getOrDefault(id, List.of());
+			if (allUnits.isEmpty()) {
+				continue;
+			}
+			int bedroomCount = (int) allUnits.stream().filter(u -> u.getUnitType() == UnitType.ROOM).count();
+			int maxGuests = allUnits.stream().mapToInt(UnitEntity::getMaxGuests).max().orElse(0);
+			List<UnitEntity> activeOrAvailableUnits = hasDates && availabilityRepository != null
+					? allUnits.stream()
+							.filter(u -> availableUnitIds.contains(u.getId()))
+							.filter(u -> meetsMinNights(overridesByUnit.getOrDefault(u.getId(), List.of()), nights))
+							.toList()
+					: allUnits;
+			List<UnitEntity> priceBasisUnits = activeOrAvailableUnits.isEmpty() ? allUnits : activeOrAvailableUnits;
+			BigDecimal startingNightly = priceBasisUnits.stream()
+					.map(UnitEntity::getWeekdayPrice)
+					.min(BigDecimal::compareTo)
+					.orElse(null);
+			BigDecimal stayTotal = null;
+			if (hasDates && !activeOrAvailableUnits.isEmpty()) {
+				stayTotal = activeOrAvailableUnits.stream()
+						.map(u -> pricingService.estimateStayBaseAndExtra(
+								u, overridesByUnit.getOrDefault(u.getId(), List.of()),
+								checkIn, checkOut, totalGuests))
+						.min(BigDecimal::compareTo)
+						.orElse(null);
+			}
+			MediaProjection projection = projectMedia(mediaByProperty.getOrDefault(id, List.of()));
+			RatingSummary rating = ratingsByProperty.getOrDefault(id, RatingSummary.EMPTY);
+			summaries.add(PublicPropertyResponse.from(
+					property,
+					projection.heroImageUrl(),
+					projection.previewMediaUrls(),
+					projection.videoUrl(),
+					projection.hasPanorama360(),
+					bedroomCount,
+					maxGuests,
+					startingNightly,
+					stayTotal,
+					nights,
+					hasDates && availabilityRepository != null ? activeOrAvailableUnits.size() : allUnits.size(),
+					rating.averageRating(),
+					rating.reviewCount()));
+		}
+		return summaries;
+	}
+
+	private Map<UUID, RatingSummary> loadRatingsByPropertyId(Collection<UUID> propertyIds) {
+		if (reviewRepository == null || propertyIds == null || propertyIds.isEmpty()) {
+			return Map.of();
+		}
+		Map<UUID, RatingSummary> map = new java.util.HashMap<>();
+		for (PropertyReviewRepository.PropertyRatingProjection row : reviewRepository.summarizeByPropertyIds(propertyIds)) {
+			Double rounded = row.getAvgRating() != null ? Math.round(row.getAvgRating() * 10.0) / 10.0 : null;
+			map.put(row.getPropertyId(), new RatingSummary(rounded, (int) row.getReviewCount()));
+		}
+		return map;
+	}
+
+	private record RatingSummary(Double averageRating, int reviewCount) {
+		static final RatingSummary EMPTY = new RatingSummary(null, 0);
 	}
 
 	private record MediaProjection(
@@ -473,6 +642,42 @@ public class PropertySearchService {
 		return false;
 	}
 
+	private static void validateGeoBounds(
+			BigDecimal minLat, BigDecimal maxLat, BigDecimal minLng, BigDecimal maxLng) {
+		if ((minLat != null && (minLat.compareTo(MIN_LAT) < 0 || minLat.compareTo(MAX_LAT) > 0))
+				|| (maxLat != null && (maxLat.compareTo(MIN_LAT) < 0 || maxLat.compareTo(MAX_LAT) > 0))
+				|| (minLng != null && (minLng.compareTo(MIN_LNG) < 0 || minLng.compareTo(MAX_LNG) > 0))
+				|| (maxLng != null && (maxLng.compareTo(MIN_LNG) < 0 || maxLng.compareTo(MAX_LNG) > 0))) {
+			throw new BadRequestException("INVALID_GEO_BOUNDS", "Latitude must be -90..90 and longitude -180..180");
+		}
+		if (minLat != null && maxLat != null && minLat.compareTo(maxLat) > 0) {
+			throw new BadRequestException("INVALID_GEO_BOUNDS", "minLat cannot exceed maxLat");
+		}
+		if (minLng != null && maxLng != null && minLng.compareTo(maxLng) > 0) {
+			throw new BadRequestException("INVALID_GEO_BOUNDS", "minLng cannot exceed maxLng");
+		}
+	}
+
+	private static boolean matchesGeoBounds(
+			PropertyEntity property, BigDecimal minLat, BigDecimal maxLat, BigDecimal minLng, BigDecimal maxLng) {
+		if (minLat == null && maxLat == null && minLng == null && maxLng == null) {
+			return true;
+		}
+		if (property.getLatitude() == null || property.getLongitude() == null) {
+			return false;
+		}
+		if (minLat != null && property.getLatitude().compareTo(minLat) < 0) {
+			return false;
+		}
+		if (maxLat != null && property.getLatitude().compareTo(maxLat) > 0) {
+			return false;
+		}
+		if (minLng != null && property.getLongitude().compareTo(minLng) < 0) {
+			return false;
+		}
+		return maxLng == null || property.getLongitude().compareTo(maxLng) <= 0;
+	}
+
 	private static void sortResponses(List<PublicPropertyResponse> list, String sort) {
 		if (sort == null || sort.isBlank() || "recommended".equalsIgnoreCase(sort.trim())) {
 			return;
@@ -484,6 +689,9 @@ public class PropertySearchService {
 			case "priceDesc" -> list.sort(Comparator.comparing(
 					(PublicPropertyResponse p) -> p.stayTotal() != null ? p.stayTotal() : p.startingNightlyPrice(),
 					Comparator.nullsLast(BigDecimal::compareTo)).reversed());
+			case "ratingDesc" -> list.sort(Comparator.comparing(
+					PublicPropertyResponse::averageRating,
+					Comparator.nullsLast(Comparator.reverseOrder())));
 			case "capacity" -> list.sort(Comparator.comparingInt(PublicPropertyResponse::maxGuests).reversed());
 			default -> {
 			}

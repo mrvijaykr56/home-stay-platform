@@ -5,7 +5,7 @@ import {
   HttpErrorResponse,
   HttpInterceptorFn,
 } from '@angular/common/http';
-import { InjectionToken, Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { InjectionToken, Injectable, PLATFORM_ID, computed, inject, signal, untracked } from '@angular/core';
 import {
   ActivatedRouteSnapshot,
   CanActivateFn,
@@ -135,7 +135,14 @@ export class AuthStateService {
   logout() {
     return this.http
       .post<void>(`${this.apiBaseUrl}/api/v1/auth/logout`, {}, { withCredentials: true })
-      .pipe(finalize(() => this.clearSession()));
+      .pipe(
+        tap(() => this.clearSession()),
+        finalize(() => {
+          if (this._accessToken() || this._user() || this.hasSessionHint()) {
+            this.clearSession();
+          }
+        }),
+      );
   }
 
   setSession(res: AuthResponse): void {
@@ -177,7 +184,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthStateService);
   const router = inject(Router);
   const loginRoute = inject(AUTH_LOGIN_ROUTE);
-  const token = auth.accessToken();
+  const token = untracked(() => auth.accessToken());
+  const sentWithToken = Boolean(token);
   const isApiUrl = req.url.startsWith(`${auth.apiBaseUrl}/api/`) || req.url.startsWith('/api/');
   const skipRefresh =
     req.url.includes('/api/v1/auth/login') ||
@@ -196,12 +204,15 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(authReq).pipe(
     catchError((err: unknown) => {
+      const sessionClearedAfterSend =
+        sentWithToken && !untracked(() => auth.accessToken()) && !auth.hasSessionHint();
       if (
         err instanceof HttpErrorResponse &&
         err.status === 401 &&
         auth.isBrowser &&
         isApiUrl &&
         !skipRefresh &&
+        !sessionClearedAfterSend &&
         !authReq.context.get(AUTH_REFRESH_RETRIED)
       ) {
         return auth.ensureRefreshed().pipe(

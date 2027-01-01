@@ -61,6 +61,7 @@ function cleanupLiveFullstackArtifacts(guestPhone: string, todayIso: string): vo
     DELETE FROM outbox_events WHERE aggregate_id IN (SELECT b.id FROM bookings b JOIN users u ON b.guest_id = u.id WHERE u.phone = '${guestPhone}');
     DELETE FROM bookings WHERE guest_id IN (SELECT id FROM users WHERE phone = '${guestPhone}');
     DELETE FROM pricing_overrides WHERE label = 'Live E2E Override';
+    DELETE FROM shared_shortlists WHERE title LIKE '%Family & Group Shortlist%';
   `;
   execFileSync('docker', ['exec', 'homestay-postgres', 'psql', '-U', 'homestay', '-d', 'homestay', '-c', sql]);
   const keysRaw = execFileSync(
@@ -151,7 +152,8 @@ function attachStrictMonitors(page: Page, roleLabel: string): StrictMonitor {
           (req.url().includes('/api/v1/properties') ||
             req.url().includes('/api/v1/owner/calendar') ||
             req.url().includes('/api/v1/owner/payouts') ||
-            req.url().includes('/api/v1/admin/finance/'))));
+            req.url().includes('/api/v1/admin/finance/') ||
+            req.url().endsWith('/events'))));
     if (!isCancelledRead) {
       issues.push(`[${roleLabel}] requestfailed: ${req.method()} ${req.url()} -> ${errText}`);
     }
@@ -398,6 +400,13 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       await expect(guestPage.getByTestId('card-per-guest-split').first()).toBeVisible();
       await guestPage.getByTestId('stays-map-toggle').click();
       await expect(guestPage.getByTestId('stays-map-panel')).toBeVisible();
+      await expect(guestPage.getByTestId('stays-interactive-map')).toBeVisible();
+      await expect(guestPage.getByTestId(`map-pin-${scenario.villaSlug}`)).toBeVisible();
+      await Promise.all([
+        guestPage.waitForResponse((res) => res.url().includes('/api/v1/properties') && res.url().includes('minLat=') && res.status() === 200),
+        guestPage.getByTestId('map-search-area-btn').click(),
+      ]);
+      await guestPage.getByTestId('map-clear-bounds-btn').click();
       await guestPage.getByTestId('stays-map-toggle').click();
       await assertViewportAndImagesHealthy(guestPage, `${testInfo.project.name} stays`);
 
@@ -409,10 +418,23 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       await expect(guestPage).toHaveURL(new RegExp(`/villa/${scenario.villaSlug}`));
       await expect(guestPage.locator('h1')).toContainText(scenario.villaTitle);
       await expect(guestPage.getByTestId('pdp-altitude-badge')).toBeVisible();
+      await expect(guestPage.getByTestId('pdp-rating-badge')).toBeVisible();
+      await expect(guestPage.getByTestId('pdp-reviews-section')).toBeVisible();
       await expect(guestPage.getByTestId('pdp-transparency-grid')).toBeVisible();
       await expect(guestPage.getByTestId('pdp-travel-time')).toBeVisible();
       await expect(guestPage.getByTestId('pdp-cancellation-timeline')).toBeVisible();
       await expect(guestPage.getByTestId('pdp-per-person-split')).toBeVisible();
+      await guestPage.getByTestId('pdp-open-calendar-btn').click();
+      await expect(guestPage.getByTestId('availability-calendar-modal')).toBeVisible();
+      await guestPage.getByTestId('calendar-close-btn').click();
+      await expect(guestPage.getByTestId('availability-calendar-modal')).toBeHidden();
+      await guestPage.getByTestId('pdp-create-shortlist-btn').click();
+      await expect(guestPage).toHaveURL(/\/shortlist\//);
+      await expect(guestPage.getByTestId(`shortlist-votes-${scenario.villaSlug}`)).toContainText('0 votes');
+      await guestPage.getByTestId(`shortlist-vote-btn-${scenario.villaSlug}`).click();
+      await expect(guestPage.getByTestId(`shortlist-votes-${scenario.villaSlug}`)).toContainText('1 vote');
+      await guestPage.goBack();
+      await expect(guestPage).toHaveURL(new RegExp(`/villa/${scenario.villaSlug}`));
       await expect(guestPage.getByTestId('pdp-view-all-photos-btn')).toBeVisible();
       await guestPage.getByTestId('pdp-view-all-photos-btn').click();
       await expect(guestPage.getByTestId('pdp-lightbox-modal')).toBeVisible();

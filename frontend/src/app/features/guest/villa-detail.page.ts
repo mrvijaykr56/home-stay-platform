@@ -17,10 +17,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   AuthStateService,
+  AvailabilityDayDto,
   BookingQuoteRequest,
   BookingQuoteResponse,
   InrCurrencyPipe,
   MealPlanDto,
+  PropertyReviewsPageDto,
   PublicPropertyDetailDto,
   ToastService,
   UnitDto,
@@ -33,12 +35,15 @@ import {
   todayLocalIso,
 } from '@homestay/shared-models';
 import { Subject, catchError, of, switchMap, timer } from 'rxjs';
+import { GuestAvailabilityCalendarComponent } from './components/guest-availability-calendar.component';
+import { GuestNumberStepperComponent } from './components/guest-number-stepper.component';
 import { LightboxModalComponent } from './components/lightbox-modal.component';
 import { PanoramaViewerComponent } from './components/panorama-viewer.component';
+import { GuestCatalogStoreService } from './guest-catalog-store.service';
+import { GuestShortlistStoreService } from './guest-shortlist-store.service';
 import { QuoteSummaryComponent } from './quote-summary.component';
 import { SeoJsonLdService } from './seo-jsonld.service';
-
-const SAVED_VILLAS_KEY = 'homestay_saved_villas';
+import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
 
 @Component({
   selector: 'app-villa-detail-page',
@@ -50,6 +55,8 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
     QuoteSummaryComponent,
     LightboxModalComponent,
     PanoramaViewerComponent,
+    GuestNumberStepperComponent,
+    GuestAvailabilityCalendarComponent,
   ],
   template: `
     <div class="mx-auto max-w-6xl px-4 py-8 pb-32 sm:px-6 lg:pb-16">
@@ -101,6 +108,15 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
               </button>
               <button
                 type="button"
+                (click)="createGroupVoteLink()"
+                [disabled]="creatingShortlist()"
+                data-testid="pdp-create-shortlist-btn"
+                class="inline-flex items-center gap-1.5 rounded-full border border-[#1F3A32]/30 bg-[#F2ECE4] px-3.5 py-1.5 text-xs font-semibold text-[#1F3A32] transition hover:bg-[#1F3A32] hover:text-white disabled:opacity-50"
+              >
+                Group Vote Link
+              </button>
+              <button
+                type="button"
                 (click)="toggleWishlist()"
                 data-testid="pdp-wishlist-btn"
                 class="inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#1C1917] transition hover:border-[#9A4E2A]"
@@ -122,6 +138,16 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
               <span class="rounded-full bg-[#1F3A32] px-3 py-1 font-semibold text-[#FAF8F5]">
                 ✓ Managed &amp; Verified
               </span>
+              @if (reviewSummary(); as rev) {
+                @if (rev.averageRating !== null && rev.reviewCount > 0) {
+                  <span
+                    class="tabular-nums rounded-full border border-[#1F3A32]/25 bg-white px-3 py-1 font-semibold text-[#1F3A32]"
+                    data-testid="pdp-rating-badge"
+                  >
+                    ★ {{ rev.averageRating.toFixed(1) }} ({{ rev.reviewCount }} verified)
+                  </span>
+                }
+              }
               @if (mountain().altitudeFormatted; as alt) {
                 <span
                   class="tabular-nums rounded-full border border-[#9A4E2A]/35 bg-[#F2ECE4] px-3 py-1 font-semibold text-[#1C1917]"
@@ -166,7 +192,7 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
                         data-testid="pdp-360-stage"
                         class="block h-full w-full"
                       />
-                    } @else if (mainItem.mediaType === 'VIDEO') {
+                    } @else if (mainItem.mediaType === 'VIDEO' && !catalogStore.isSaveDataPreferred()) {
                       <button
                         type="button"
                         (click)="openLightboxById(mainItem.id)"
@@ -403,6 +429,62 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
                 }
               </section>
 
+              @if (reviewsPage(); as rp) {
+                @if (rp.summary; as rpSummary) {
+                  <section class="rounded-2xl border border-[#E7E0D6] bg-white p-5" data-testid="pdp-reviews-section">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                      <div>
+                        <p class="eyebrow-luxury text-[#9A4E2A]">Verified Guest Feedback</p>
+                        <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">
+                          @if (rpSummary.averageRating !== null) {
+                            ★ {{ rpSummary.averageRating.toFixed(1) }} · {{ rpSummary.reviewCount }} Verified Stay{{ rpSummary.reviewCount === 1 ? '' : 's' }}
+                          } @else {
+                            Verified Guest Reviews
+                          }
+                        </h2>
+                      </div>
+                      <span class="text-[11px] font-medium text-[#57534E]">Confirmed checkouts only</span>
+                    </div>
+
+                    @if (rpSummary.reviewCount > 0) {
+                      <div class="mt-4 grid gap-3 border-t border-[#E7E0D6] pt-4 text-xs sm:grid-cols-4">
+                        @for (cat of reviewCategoryRows(); track cat.label) {
+                          <div class="rounded-xl bg-[#FAF8F5] px-3 py-2.5">
+                            <div class="flex items-center justify-between font-medium text-[#1C1917]">
+                              <span>{{ cat.label }}</span>
+                              <span class="tabular-nums font-semibold text-[#1F3A32]">{{ cat.score.toFixed(1) }}</span>
+                            </div>
+                            <svg viewBox="0 0 100 6" preserveAspectRatio="none" class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full" aria-hidden="true">
+                              <rect width="100" height="6" rx="3" fill="#E7E0D6" />
+                              <rect [attr.width]="(cat.score / 5) * 100" height="6" rx="3" fill="#1F3A32" />
+                            </svg>
+                          </div>
+                        }
+                      </div>
+                    }
+
+                    @if ((rp.reviews || []).length > 0) {
+                      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                        @for (rev of (rp.reviews || []).slice(0, 4); track rev.id) {
+                          <article class="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3.5 text-xs" data-testid="pdp-review-card">
+                            <div class="flex items-center justify-between gap-2">
+                              <span class="font-semibold text-[#1C1917]">{{ rev.guestDisplayName }}</span>
+                              <span class="tabular-nums font-semibold text-[#1F3A32]">★ {{ rev.overallRating }}.0</span>
+                            </div>
+                            @if (rev.stayMonth) {
+                              <p class="mt-0.5 text-[10px] uppercase tracking-wider text-[#57534E]">Verified Stay · {{ rev.stayMonth }}</p>
+                            }
+                            <p class="mt-2 leading-relaxed text-[#1C1917]/90">{{ rev.comment }}</p>
+                          </article>
+                        }
+                      </div>
+                    } @else {
+                      <p class="mt-3 text-xs text-[#57534E]">Be the first verified guest to review this sanctuary after your stay.</p>
+                    }
+                  </section>
+                }
+              }
+
               <section class="rounded-2xl border border-[#E7E0D6] bg-white p-5" data-testid="pdp-cancellation-timeline">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h2 class="font-display text-2xl font-semibold text-[#1C1917]">Cancellation Tiers &amp; House Rules</h2>
@@ -469,7 +551,18 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
                 }
               </div>
 
-              <div class="mt-4 grid grid-cols-2 gap-2.5">
+              <div class="mt-4 flex items-center justify-between">
+                <span class="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Stay Dates</span>
+                <button
+                  type="button"
+                  (click)="calendarOpen.set(true)"
+                  data-testid="pdp-open-calendar-btn"
+                  class="text-[11px] font-semibold text-[#1F3A32] hover:underline"
+                >
+                  Open Availability Calendar
+                </button>
+              </div>
+              <div class="mt-1.5 grid grid-cols-2 gap-2.5">
                 <div>
                   <label for="pdp-checkin" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Check-in</label>
                   <input
@@ -494,42 +587,40 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
                 </div>
               </div>
 
-              <div class="mt-3 grid grid-cols-3 gap-2">
-                <div>
-                  <label for="pdp-adults" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Adults</label>
-                  <input
-                    id="pdp-adults"
-                    type="number"
-                    min="1"
-                    [(ngModel)]="adults"
-                    (ngModelChange)="onGuestCountsChanged()"
-                    data-testid="pdp-adults-input"
-                    class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label for="pdp-children" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Children</label>
-                  <input
-                    id="pdp-children"
-                    type="number"
-                    min="0"
-                    [(ngModel)]="children"
-                    (ngModelChange)="onGuestCountsChanged()"
-                    data-testid="pdp-children-input"
-                    class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label for="pdp-pets" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Pets</label>
-                  <input
-                    id="pdp-pets"
-                    type="number"
-                    min="0"
-                    [(ngModel)]="pets"
-                    data-testid="pdp-pets-input"
-                    class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                  />
-                </div>
+              <div class="mt-3 grid grid-cols-3 gap-1.5">
+                <app-guest-number-stepper
+                  [value]="adults"
+                  (valueChange)="adults = $event; onGuestCountsChanged()"
+                  [min]="1"
+                  [max]="20"
+                  label="Adults"
+                  ariaLabel="Adults"
+                  inputId="pdp-adults"
+                  name="adults"
+                  inputTestId="pdp-adults-input"
+                />
+                <app-guest-number-stepper
+                  [value]="children"
+                  (valueChange)="children = $event; onGuestCountsChanged()"
+                  [min]="0"
+                  [max]="12"
+                  label="Children"
+                  ariaLabel="Children"
+                  inputId="pdp-children"
+                  name="children"
+                  inputTestId="pdp-children-input"
+                />
+                <app-guest-number-stepper
+                  [value]="pets"
+                  (valueChange)="pets = $event"
+                  [min]="0"
+                  [max]="10"
+                  label="Pets"
+                  ariaLabel="Pets"
+                  inputId="pdp-pets"
+                  name="pets"
+                  inputTestId="pdp-pets-input"
+                />
               </div>
 
               <div class="mt-3">
@@ -679,6 +770,16 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
           [propertyName]="d.property.name"
         />
 
+        @defer (when calendarOpen(); prefetch on idle) {
+          <app-guest-availability-calendar
+            [(open)]="calendarOpen"
+            [checkIn]="checkIn"
+            [checkOut]="checkOut"
+            [availabilityDays]="calendarDays()"
+            (dateRangeSelected)="onCalendarRangeSelected($event)"
+          />
+        }
+
         <div class="fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 border-t border-[#E7E0D6] bg-[#FAF8F5]/95 px-4 py-3 shadow-lg backdrop-blur-md lg:hidden">
           <div class="min-w-0">
             @if (quote(); as q) {
@@ -732,6 +833,9 @@ export class VillaDetailPageComponent {
   private readonly toast = inject(ToastService);
   private readonly transferState = inject(TransferState);
   private readonly destroyRef = inject(DestroyRef);
+  readonly catalogStore = inject(GuestCatalogStoreService);
+  private readonly shortlistStore = inject(GuestShortlistStoreService);
+  private readonly telemetry = inject(WebVitalsTelemetryService);
 
   private readonly detailTrigger$ = new Subject<boolean>();
   private readonly quoteTrigger$ = new Subject<boolean>();
@@ -743,6 +847,10 @@ export class VillaDetailPageComponent {
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);
   readonly detail = signal<PublicPropertyDetailDto | null>(null);
+  readonly reviewsPage = signal<PropertyReviewsPageDto | null>(null);
+  readonly calendarDays = signal<AvailabilityDayDto[]>([]);
+  readonly calendarOpen = signal(false);
+  readonly creatingShortlist = signal(false);
   readonly selectedUnitId = signal<string | null>(null);
   readonly quote = signal<BookingQuoteResponse | null>(null);
   readonly quoteLoading = signal(false);
@@ -755,7 +863,18 @@ export class VillaDetailPageComponent {
   readonly showcaseHovered = signal(false);
   private requestedMediaType: string | null = null;
   readonly rulesExpanded = signal(false);
-  private readonly savedIds = signal<Set<string>>(this.readSavedIds());
+
+  readonly reviewSummary = computed(() => this.reviewsPage()?.summary ?? null);
+  readonly reviewCategoryRows = computed(() => {
+    const s = this.reviewSummary();
+    if (!s || s.reviewCount === 0) return [];
+    return [
+      { label: 'Caretaker', score: s.caretakerAvg ?? 5 },
+      { label: 'Cleanliness', score: s.cleanlinessAvg ?? 5 },
+      { label: 'Wi-Fi', score: s.connectivityAvg ?? 4.5 },
+      { label: 'Warmth', score: s.warmthAvg ?? 5 },
+    ];
+  });
 
   readonly showcaseItems = computed(() => this.detail()?.media ?? []);
   readonly bentoImages = computed(() => {
@@ -783,7 +902,7 @@ export class VillaDetailPageComponent {
 
   readonly isSaved = computed(() => {
     const id = this.detail()?.property.id;
-    return id ? this.savedIds().has(id) : false;
+    return id ? this.shortlistStore.isSaved(id) : false;
   });
 
   readonly perPersonTotal = computed(() => {
@@ -1037,22 +1156,46 @@ export class VillaDetailPageComponent {
   toggleWishlist(): void {
     const prop = this.detail()?.property;
     if (!prop) return;
-    const next = new Set(this.savedIds());
-    if (next.has(prop.id)) {
-      next.delete(prop.id);
-      this.toast.info(`Removed ${prop.name} from saved stays.`);
-    } else {
-      next.add(prop.id);
+    const added = this.shortlistStore.toggle(prop.id);
+    if (added) {
       this.toast.success(`Saved ${prop.name} to your shortlist.`);
+    } else {
+      this.toast.info(`Removed ${prop.name} from saved stays.`);
     }
-    this.savedIds.set(next);
-    if (isPlatformBrowser(this.platformId)) {
-      try {
-        localStorage.setItem(SAVED_VILLAS_KEY, JSON.stringify([...next]));
-      } catch {
-        // Ignore quota restrictions
-      }
-    }
+  }
+
+  createGroupVoteLink(): void {
+    const prop = this.detail()?.property;
+    if (!prop || this.creatingShortlist()) return;
+    const saved = this.shortlistStore.savedIds();
+    const ids = saved.includes(prop.id) ? saved : [prop.id, ...saved];
+    this.creatingShortlist.set(true);
+    this.shortlistStore
+      .createShortlist({
+        title: `${prop.city} Family & Group Shortlist`,
+        checkIn: this.checkIn || null,
+        checkOut: this.checkOut || null,
+        adults: this.adults || 2,
+        children: this.children || 0,
+        propertyIds: ids,
+      })
+      .subscribe({
+        next: (list) => {
+          this.creatingShortlist.set(false);
+          this.toast.success('Group shortlist created — ready to share & vote!');
+          void this.router.navigate(['/shortlist', list.shareToken]);
+        },
+        error: (err) => {
+          this.creatingShortlist.set(false);
+          this.toast.error(parseProblemError(err, 'Unable to create group vote link right now.').message);
+        },
+      });
+  }
+
+  onCalendarRangeSelected(range: { checkIn: string; checkOut: string }): void {
+    this.checkIn = range.checkIn;
+    this.checkOut = range.checkOut;
+    this.onStayInputsChanged();
   }
 
   chooseMealPlanCard(plan: MealPlanDto): void {
@@ -1100,6 +1243,7 @@ export class VillaDetailPageComponent {
 
   selectUnit(unit: UnitDto): void {
     this.selectedUnitId.set(unit.id);
+    this.loadAvailabilityCalendar(unit.id);
     this.refreshQuote();
   }
 
@@ -1150,15 +1294,13 @@ export class VillaDetailPageComponent {
     if (this.checkIn && this.checkOut) {
       params = params.set('checkIn', this.checkIn).set('checkOut', this.checkOut);
     }
-    return this.http.get<PublicPropertyDetailDto>(
-      `${this.auth.apiBaseUrl}/api/v1/properties/${encodeURIComponent(this.slug())}`,
-      { params },
-    );
+    return this.catalogStore.getPropertyDetailCached(this.slug(), params);
   }
 
   private handleDetailLoaded(data: PublicPropertyDetailDto): void {
     this.detail.set(data);
     this.loading.set(false);
+    this.telemetry.trackFunnel('FUNNEL_PDP');
     if (this.requestedMediaType === '360') {
       const idx = data.media.findIndex((m) => m.mediaType === 'PANORAMA_360');
       this.showcaseIndex.set(idx >= 0 ? idx : 0);
@@ -1191,10 +1333,33 @@ export class VillaDetailPageComponent {
       : data.units.find((u) => this.isUnitAvailable(u.id)) ?? data.units[0] ?? null;
     if (chosen) {
       this.selectedUnitId.set(chosen.id);
+      this.loadAvailabilityCalendar(chosen.id);
       this.refreshQuote();
     } else {
       this.quote.set(null);
     }
+    if (isPlatformBrowser(this.platformId)) {
+      this.catalogStore
+        .getPropertyReviews(data.property.slug)
+        .pipe(catchError(() => of(null)))
+        .subscribe((rev) => {
+          if (rev) {
+            this.reviewsPage.set(rev);
+          }
+        });
+    }
+  }
+
+  private loadAvailabilityCalendar(unitId: string): void {
+    if (!isPlatformBrowser(this.platformId)) return;
+    this.catalogStore
+      .getAvailabilityCalendar(this.slug(), unitId)
+      .pipe(catchError(() => of(null)))
+      .subscribe((cal) => {
+        if (cal) {
+          this.calendarDays.set(cal.days);
+        }
+      });
   }
 
   private buildQuotePayload(): BookingQuoteRequest | null {
@@ -1215,16 +1380,5 @@ export class VillaDetailPageComponent {
       jainAdults: this.selectedMealPlanId ? this.jainAdults : null,
       guestState: this.guestState || null,
     };
-  }
-
-  private readSavedIds(): Set<string> {
-    if (!isPlatformBrowser(this.platformId)) return new Set();
-    try {
-      const raw = localStorage.getItem(SAVED_VILLAS_KEY);
-      if (!raw) return new Set();
-      return new Set(JSON.parse(raw) as string[]);
-    } catch {
-      return new Set();
-    }
   }
 }

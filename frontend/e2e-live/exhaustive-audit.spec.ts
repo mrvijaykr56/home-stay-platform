@@ -164,7 +164,8 @@ function attachStrictMonitor(page: Page, roleLabel: string): StrictMonitor {
           (req.url().includes('/api/v1/properties') ||
             req.url().includes('/api/v1/owner/calendar') ||
             req.url().includes('/api/v1/owner/payouts') ||
-            req.url().includes('/api/v1/admin/finance/'))));
+            req.url().includes('/api/v1/admin/finance/') ||
+            req.url().endsWith('/events'))));
     if (!isCancelledSearch && !(allowedOnce && errText === 'net::ERR_INTERNET_DISCONNECTED')) {
       violations.push(`[${roleLabel}] requestfailed: ${req.method()} ${req.url()} -> ${errText}`);
     }

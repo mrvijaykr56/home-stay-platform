@@ -1,22 +1,27 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient, HttpEventType } from '@angular/common/http';
-import { Component, OnDestroy, PLATFORM_ID, effect, inject, input, signal } from '@angular/core';
+import { DestroyRef, Component, OnDestroy, PLATFORM_ID, effect, inject, input, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   AuthStateService,
   BookingDetailResponse,
   BookingStatusResponse,
+  CreateReviewRequest,
   GuestIdType,
   GuestKycResponse,
   InrCurrencyPipe,
   PageResponse,
+  PropertyReviewDto,
   PublicPropertyDetailDto,
   PublicPropertyDto,
   ToastService,
   parseProblemError,
 } from '@homestay/shared-models';
 import { catchError, of } from 'rxjs';
+import { GuestCatalogStoreService } from './guest-catalog-store.service';
+import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
 
 interface MapLocationInfo {
   name: string;
@@ -78,13 +83,13 @@ interface MapLocationInfo {
                   </p>
                 }
               </div>
-            } @else if (b.status === 'CONFIRMED') {
+            } @else if (b.status === 'CONFIRMED' || b.status === 'COMPLETED') {
               <div
                 class="rounded-2xl border border-[#166534]/25 bg-[#1F3A32] p-6 text-[#FAF8F5]"
                 data-testid="booking-confirmed-banner"
               >
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-[#166534] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white">
-                  ✓ Reservation Confirmed
+                  {{ b.status === 'COMPLETED' ? '✓ Stay Completed' : '✓ Reservation Confirmed' }}
                 </span>
                 <p class="tabular-nums mt-3 font-display text-2xl font-semibold text-white">
                   Booking Confirmed · {{ b.checkIn }} to {{ b.checkOut }} · Paid {{ b.totalPayable | inr }}
@@ -271,12 +276,10 @@ interface MapLocationInfo {
                   <span>Uploading to private encrypted KYC vault...</span>
                   <span class="tabular-nums">{{ uploadProgress() }}%</span>
                 </div>
-                <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#E7E0D6]">
-                  <div
-                    class="h-full bg-[#1F3A32] transition-all duration-150"
-                    [style.width.%]="uploadProgress()"
-                  ></div>
-                </div>
+                <svg viewBox="0 0 100 6" preserveAspectRatio="none" class="h-1.5 w-full overflow-hidden rounded-full" aria-hidden="true">
+                  <rect width="100" height="6" rx="3" fill="#E7E0D6" />
+                  <rect [attr.width]="uploadProgress()" height="6" rx="3" fill="#1F3A32" />
+                </svg>
               </div>
             }
 
@@ -317,6 +320,106 @@ interface MapLocationInfo {
           }
         </div>
       }
+
+      @if (booking()?.status === 'COMPLETED') {
+        <div class="rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-luxury" data-testid="booking-review-card">
+          <p class="eyebrow-luxury text-[#9A4E2A]">Verified Post-Stay Feedback</p>
+          <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Rate Your Sanctuary Stay</h2>
+          <p class="mt-1 text-xs text-[#57534E]">
+            Only guests who completed checkout can publish verified ratings for this villa.
+          </p>
+
+          @if (submittedReview(); as sr) {
+            <div class="mt-4 rounded-xl border border-[#166534]/25 bg-emerald-50/70 p-4 text-xs text-[#166534]" data-testid="review-submitted-banner">
+              ✓ Thank you, {{ sr.guestDisplayName }}! Your {{ sr.overallRating }}/5 verified review for {{ sr.stayMonth || 'this stay' }} is live.
+            </div>
+          } @else {
+            <form (ngSubmit)="submitStayReview()" class="mt-4 space-y-4">
+              @if (reviewError()) {
+                <div class="rounded-xl bg-red-50 p-3 text-xs text-[#B91C1C]" data-testid="review-error-banner">
+                  {{ reviewError() }}
+                </div>
+              }
+              <div class="grid gap-3 sm:grid-cols-5">
+                <div>
+                  <label for="rev-overall" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Overall</label>
+                  <select id="rev-overall" [(ngModel)]="reviewOverall" name="reviewOverall" data-testid="review-overall-select" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
+                    <option [ngValue]="5">5 ★</option>
+                    <option [ngValue]="4">4 ★</option>
+                    <option [ngValue]="3">3 ★</option>
+                    <option [ngValue]="2">2 ★</option>
+                    <option [ngValue]="1">1 ★</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="rev-caretaker" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Caretaker</label>
+                  <select id="rev-caretaker" [(ngModel)]="reviewCaretaker" name="reviewCaretaker" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
+                    <option [ngValue]="5">5 ★</option>
+                    <option [ngValue]="4">4 ★</option>
+                    <option [ngValue]="3">3 ★</option>
+                    <option [ngValue]="2">2 ★</option>
+                    <option [ngValue]="1">1 ★</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="rev-cleanliness" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Cleanliness</label>
+                  <select id="rev-cleanliness" [(ngModel)]="reviewCleanliness" name="reviewCleanliness" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
+                    <option [ngValue]="5">5 ★</option>
+                    <option [ngValue]="4">4 ★</option>
+                    <option [ngValue]="3">3 ★</option>
+                    <option [ngValue]="2">2 ★</option>
+                    <option [ngValue]="1">1 ★</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="rev-wifi" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Wi-Fi</label>
+                  <select id="rev-wifi" [(ngModel)]="reviewConnectivity" name="reviewConnectivity" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
+                    <option [ngValue]="5">5 ★</option>
+                    <option [ngValue]="4">4 ★</option>
+                    <option [ngValue]="3">3 ★</option>
+                    <option [ngValue]="2">2 ★</option>
+                    <option [ngValue]="1">1 ★</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="rev-warmth" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Warmth</label>
+                  <select id="rev-warmth" [(ngModel)]="reviewWarmth" name="reviewWarmth" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
+                    <option [ngValue]="5">5 ★</option>
+                    <option [ngValue]="4">4 ★</option>
+                    <option [ngValue]="3">3 ★</option>
+                    <option [ngValue]="2">2 ★</option>
+                    <option [ngValue]="1">1 ★</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label for="rev-comment" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                  Your Stay Notes
+                </label>
+                <textarea
+                  id="rev-comment"
+                  rows="3"
+                  [(ngModel)]="reviewComment"
+                  name="reviewComment"
+                  minlength="10"
+                  maxlength="1200"
+                  placeholder="Share highlights about the caretaker service, meals, Wi-Fi reliability, and comfort..."
+                  data-testid="review-comment-input"
+                  class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2 text-xs"
+                ></textarea>
+              </div>
+              <button
+                type="submit"
+                [disabled]="submittingReview()"
+                data-testid="review-submit-btn"
+                class="rounded-full bg-[#1F3A32] px-6 py-2.5 text-xs font-semibold text-[#FAF8F5] transition hover:bg-[#162B25] disabled:opacity-50"
+              >
+                {{ submittingReview() ? 'Submitting...' : 'Submit Verified Review' }}
+              </button>
+            </form>
+          }
+        </div>
+      }
     </div>
   `,
 })
@@ -324,8 +427,11 @@ export class BookingStatusPageComponent implements OnDestroy {
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly auth = inject(AuthStateService);
   private readonly toast = inject(ToastService);
+  private readonly catalogStore = inject(GuestCatalogStoreService);
+  private readonly telemetry = inject(WebVitalsTelemetryService);
 
   readonly code = input.required<string>();
   readonly loading = signal(true);
@@ -340,13 +446,26 @@ export class BookingStatusPageComponent implements OnDestroy {
   readonly uploadingKyc = signal(false);
   readonly uploadProgress = signal(0);
   readonly kycSuccess = signal<GuestKycResponse | null>(null);
+  readonly submittedReview = signal<PropertyReviewDto | null>(null);
+  readonly submittingReview = signal(false);
+  readonly reviewError = signal<string | null>(null);
 
   guestName = '';
   idType: GuestIdType = 'AADHAAR';
   foreignNational = false;
 
+  reviewOverall = 5;
+  reviewCaretaker = 5;
+  reviewCleanliness = 5;
+  reviewConnectivity = 5;
+  reviewWarmth = 5;
+  reviewComment = '';
+
   private pollTimer?: ReturnType<typeof setInterval>;
+  private sseAbortController?: AbortController;
   private pollCount = 0;
+  private trackedConfirmed = false;
+  private destroyed = false;
 
   constructor() {
     if (isPlatformBrowser(this.platformId)) {
@@ -358,44 +477,106 @@ export class BookingStatusPageComponent implements OnDestroy {
 
     effect(() => {
       this.code();
-      this.stopPolling();
-      this.booking.set(null);
-      this.bookingDetail.set(null);
-      this.kycList.set([]);
-      this.mapLocation.set(null);
-      this.errorMsg.set(null);
-      this.kycSuccess.set(null);
-      this.uploadProgress.set(0);
-      this.loading.set(true);
-      this.fetchStatus();
+      untracked(() => {
+        this.stopPolling();
+        this.stopSseStream();
+        this.trackedConfirmed = false;
+        this.booking.set(null);
+        this.bookingDetail.set(null);
+        this.kycList.set([]);
+        this.mapLocation.set(null);
+        this.errorMsg.set(null);
+        this.kycSuccess.set(null);
+        this.submittedReview.set(null);
+        this.reviewError.set(null);
+        this.uploadProgress.set(0);
+        this.loading.set(true);
+        this.fetchStatus();
+      });
     });
   }
 
   ngOnDestroy(): void {
+    this.destroyed = true;
     this.stopPolling();
+    this.stopSseStream();
   }
 
   fetchStatus(): void {
+    if (this.destroyed) {
+      return;
+    }
     const encodedCode = encodeURIComponent(this.code());
     this.http
       .get<BookingStatusResponse>(`${this.auth.apiBaseUrl}/api/v1/bookings/${encodedCode}/status`)
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
-          this.loading.set(false);
-          this.booking.set(res);
-          if (res.status === 'PENDING') {
-            this.ensurePolling();
-          } else {
-            this.stopPolling();
-            if (res.status === 'CONFIRMED') {
-              this.loadBookingDetailsAndKyc(encodedCode, res.propertyId);
-            }
-          }
+          this.handleStatusSnapshot(encodedCode, res);
         },
         error: (err) => {
           this.loading.set(false);
           this.stopPolling();
+          this.stopSseStream();
           this.errorMsg.set(parseProblemError(err, 'Unable to load booking status').message);
+        },
+      });
+  }
+
+  private handleStatusSnapshot(encodedCode: string, res: BookingStatusResponse): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.loading.set(false);
+    this.booking.set(res);
+    if (res.status === 'PENDING') {
+      this.startSseStream(encodedCode);
+      this.ensurePolling();
+    } else {
+      this.stopPolling();
+      if ((res.status === 'CONFIRMED' || res.status === 'COMPLETED') && !this.trackedConfirmed) {
+        this.trackedConfirmed = true;
+        this.telemetry.trackFunnel('FUNNEL_CONFIRMED');
+      }
+      if (res.status === 'CONFIRMED' || res.status === 'COMPLETED') {
+        this.loadBookingDetailsAndKyc(encodedCode, res.propertyId);
+      }
+    }
+  }
+
+  submitStayReview(): void {
+    const b = this.booking();
+    if (!b || b.status !== 'COMPLETED' || this.submittingReview()) return;
+    if (this.reviewComment.trim().length < 10) {
+      this.reviewError.set('Please share at least 10 characters about your stay experience.');
+      return;
+    }
+    this.submittingReview.set(true);
+    this.reviewError.set(null);
+    const payload: CreateReviewRequest = {
+      overallRating: this.reviewOverall,
+      caretakerScore: this.reviewCaretaker,
+      cleanlinessScore: this.reviewCleanliness,
+      connectivityScore: this.reviewConnectivity,
+      warmthScore: this.reviewWarmth,
+      comment: this.reviewComment.trim(),
+    };
+    this.http
+      .post<PropertyReviewDto>(
+        `${this.auth.apiBaseUrl}/api/v1/bookings/${encodeURIComponent(this.code())}/review`,
+        payload,
+      )
+      .subscribe({
+        next: (created) => {
+          this.submittingReview.set(false);
+          this.submittedReview.set(created);
+          const slug = this.bookingDetail()?.propertySlug;
+          if (slug) this.catalogStore.invalidateSlug(slug);
+          this.toast.success('Verified stay review published!');
+        },
+        error: (err) => {
+          this.submittingReview.set(false);
+          this.reviewError.set(parseProblemError(err, 'Unable to publish review right now.').message);
         },
       });
   }
@@ -482,7 +663,10 @@ export class BookingStatusPageComponent implements OnDestroy {
     if (!this.bookingDetail()) {
       this.http
         .get<BookingDetailResponse>(`${this.auth.apiBaseUrl}/api/v1/bookings/${encodedCode}`)
-        .pipe(catchError(() => of(null)))
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          catchError(() => of(null)),
+        )
         .subscribe((detail) => {
           if (detail) {
             this.bookingDetail.set(detail);
@@ -505,7 +689,10 @@ export class BookingStatusPageComponent implements OnDestroy {
 
     this.http
       .get<GuestKycResponse[]>(`${this.auth.apiBaseUrl}/api/v1/bookings/${encodedCode}/kyc`)
-      .pipe(catchError(() => of([])))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => of([])),
+      )
       .subscribe((items) => {
         if (items.length > 0) {
           this.kycList.set(items);
@@ -519,7 +706,10 @@ export class BookingStatusPageComponent implements OnDestroy {
     if (slug) {
       this.http
         .get<PublicPropertyDetailDto>(`${this.auth.apiBaseUrl}/api/v1/properties/${encodeURIComponent(slug)}`)
-        .pipe(catchError(() => of(null)))
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          catchError(() => of(null)),
+        )
         .subscribe((detail) => {
           const p = detail?.property;
           if (p && p.latitude !== null && p.longitude !== null) {
@@ -536,7 +726,10 @@ export class BookingStatusPageComponent implements OnDestroy {
 
     this.http
       .get<PageResponse<PublicPropertyDto>>(`${this.auth.apiBaseUrl}/api/v1/properties?size=50`)
-      .pipe(catchError(() => of(null)))
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => of(null)),
+      )
       .subscribe((page) => {
         const match = page?.content.find((p) => p.id === propertyId);
         if (match && match.latitude !== null && match.longitude !== null) {
@@ -565,6 +758,69 @@ export class BookingStatusPageComponent implements OnDestroy {
       }
       this.fetchStatus();
     }, 2000);
+  }
+
+  private startSseStream(encodedCode: string): void {
+    if (!isPlatformBrowser(this.platformId) || this.sseAbortController || typeof fetch === 'undefined') {
+      return;
+    }
+    const token = this.auth.accessToken();
+    if (!token) return;
+
+    const controller = new AbortController();
+    this.sseAbortController = controller;
+    void fetch(`${this.auth.apiBaseUrl}/api/v1/bookings/${encodedCode}/events`, {
+      method: 'GET',
+      headers: {
+        Accept: 'text/event-stream',
+        Authorization: `Bearer ${token}`,
+      },
+      signal: controller.signal,
+    })
+      .then(async (resp) => {
+        if (!resp.ok || !resp.body) return;
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split(/\r?\n\r?\n/);
+          buffer = frames.pop() ?? '';
+          for (const frame of frames) {
+            const dataLines = frame
+              .split(/\r?\n/)
+              .filter((line) => line.startsWith('data:'))
+              .map((line) => line.slice(5).trim());
+            if (dataLines.length === 0) continue;
+            try {
+              const snapshot = JSON.parse(dataLines.join('\n')) as BookingStatusResponse;
+              if (snapshot && snapshot.status !== 'PENDING') {
+                this.handleStatusSnapshot(encodedCode, snapshot);
+                return;
+              }
+            } catch {
+              // Ignore heartbeat/partial frames; 2s poll fallback remains active
+            }
+          }
+        }
+      })
+      .catch(() => {
+        // Fallback 2s poll handles intermittent disconnects transparently
+      })
+      .finally(() => {
+        if (this.sseAbortController === controller) {
+          this.sseAbortController = undefined;
+        }
+      });
+  }
+
+  private stopSseStream(): void {
+    if (this.sseAbortController) {
+      this.sseAbortController.abort();
+      this.sseAbortController = undefined;
+    }
   }
 
   private stopPolling(): void {
