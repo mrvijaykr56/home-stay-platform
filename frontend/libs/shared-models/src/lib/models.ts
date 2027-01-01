@@ -343,14 +343,19 @@ export interface BookingHoldRequest {
   guestState?: string | null;
 }
 
+export interface PublicStorefrontConfigResponse {
+  onlinePaymentsEnabled: boolean;
+  conciergeWhatsappNumber: string;
+}
+
 export interface BookingHoldResponse {
   bookingId: string;
   bookingCode: string;
   status: BookingStatus;
   source: BookingSource;
   holdTtlMinutes: number;
-  razorpayOrderId: string;
-  razorpayKeyId: string;
+  razorpayOrderId: string | null;
+  razorpayKeyId: string | null;
   amountInPaise: number;
   totalPayable: number;
   expiresAt: string;
@@ -369,7 +374,7 @@ export interface BookingStatusResponse {
   children: number;
   totalPayable: number;
   securityDeposit: number;
-  razorpayOrderId: string;
+  razorpayOrderId: string | null;
   expiresAt: string | null;
   invoiceNumber: string | null;
 }
@@ -402,7 +407,7 @@ export interface BookingDetailResponse {
   gstAmount: number;
   securityDeposit: number;
   totalPayable: number;
-  razorpayOrderId: string;
+  razorpayOrderId: string | null;
   expiresAt: string | null;
   invoiceNumber: string | null;
 }
@@ -631,6 +636,10 @@ export interface AdminManualBookingRequest {
   holdTtlMinutes: number;
 }
 
+export interface AdminOfflineConfirmRequest {
+  paymentReference: string;
+}
+
 export interface AdminBookingSummaryResponse {
   bookingId: string;
   bookingCode: string;
@@ -649,6 +658,7 @@ export interface AdminBookingSummaryResponse {
   paymentLinkUrl: string | null;
   expiresAt: string;
   createdAt: string;
+  offlinePaymentReference?: string | null;
 }
 
 export interface BookingCancellationResponse {

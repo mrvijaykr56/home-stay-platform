@@ -97,6 +97,8 @@ app:
     webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
     base-url: ${RAZORPAY_BASE_URL:https://api.razorpay.com/v1}
     allow-stub: ${RAZORPAY_ALLOW_STUB:true}
+  payments:
+    online-enabled: ${APP_PAYMENTS_ONLINE_ENABLED:true}
   notification:
     whatsapp-api-url: ${WHATSAPP_API_URL:}
     whatsapp-api-token: ${WHATSAPP_API_TOKEN:}
@@ -108,6 +110,7 @@ app:
     email-api-key: ${EMAIL_API_KEY:}
   prod:
     require-live-integrations: ${PROD_REQUIRE_LIVE_INTEGRATIONS:false}
+    require-otp-delivery-channel: ${PROD_REQUIRE_OTP_DELIVERY_CHANNEL:${APP_PAYMENTS_ONLINE_ENABLED:true}}
   booking:
     direct-hold-ttl-minutes: 10
     min-whatsapp-hold-ttl-minutes: ${BOOKING_MIN_WHATSAPP_TTL_MINUTES:60}
@@ -117,6 +120,7 @@ app:
     legal-name: ${PLATFORM_LEGAL_NAME:Haven & Hearth Hospitality Pvt. Ltd.}
     gstin: ${PLATFORM_GSTIN:27AABCH1234F1Z2}
     state: ${PLATFORM_STATE:Maharashtra}
+    whatsapp-concierge-number: ${WHATSAPP_CONCIERGE_NUMBER:919800000000}
   outbox:
     poll-ms: ${OUTBOX_POLL_MS:5000}
     batch-size: 20

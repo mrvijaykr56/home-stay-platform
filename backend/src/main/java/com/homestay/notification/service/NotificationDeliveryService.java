@@ -147,13 +147,19 @@ public class NotificationDeliveryService {
 					safeStr(payload.get("checkOut"), ""),
 					safeStr(payload.get("invoiceNumber"), "Direct Property Invoice"),
 					safeStr(payload.get("totalPayable"), ""));
-			case "WHATSAPP_PAYMENT_LINK_CREATED" -> String.format(
-					"[%s] Reservation hold %s at %s is ready. Pay before expiry (%s min): %s",
-					channel,
-					bookingCode,
-					propertyName,
-					safeStr(payload.get("holdTtlMinutes"), ""),
-					safeStr(payload.get("paymentLinkUrl"), ""));
+			case "WHATSAPP_PAYMENT_LINK_CREATED" -> {
+				String paymentLink = safeStr(payload.get("paymentLinkUrl"), "");
+				String paymentNote = paymentLink.isBlank()
+						? "Pay directly via UPI / bank transfer as shared by Concierge"
+						: paymentLink;
+				yield String.format(
+						"[%s] Reservation hold %s at %s is ready. Pay before expiry (%s min): %s",
+						channel,
+						bookingCode,
+						propertyName,
+						safeStr(payload.get("holdTtlMinutes"), ""),
+						paymentNote);
+			}
 			case "BOOKING_CANCELLED" -> String.format(
 					"[%s] Booking %s cancelled at %s under %s tier. Refund INR %s initiated.",
 					channel,

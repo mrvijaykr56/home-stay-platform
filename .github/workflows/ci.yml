@@ -2,9 +2,9 @@ name: CI Verification
 
 on:
   push:
-    branches: [main]
+    branches: [master, QA, 'RELEASE_*']
   pull_request:
-    branches: [main]
+    branches: [master, QA, 'RELEASE_*']
 
 jobs:
   backend:

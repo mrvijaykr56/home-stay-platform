@@ -6,6 +6,7 @@ import com.homestay.catalog.entity.PropertyEntity;
 import com.homestay.catalog.repository.PropertyRepository;
 import com.homestay.catalog.entity.UnitEntity;
 import com.homestay.catalog.repository.UnitRepository;
+import com.homestay.common.audit.AdminAuditLogger;
 import com.homestay.common.audit.SecurityEventLogger;
 import com.homestay.common.exception.BadRequestException;
 import com.homestay.common.exception.ConflictException;
@@ -15,6 +16,7 @@ import com.homestay.common.persistence.LocalDateRange;
 import com.homestay.finance.service.FinanceLedgerService;
 import com.homestay.finance.entity.InvoiceEntity;
 import com.homestay.finance.enums.InvoiceType;
+import com.homestay.finance.repository.InvoiceRepository;
 import com.homestay.notification.entity.OutboxEventEntity;
 import com.homestay.notification.repository.OutboxEventRepository;
 import com.homestay.notification.enums.OutboxStatus;
@@ -22,11 +24,13 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -58,6 +62,8 @@ public class BookingConfirmationService {
 	private final TransactionTemplate transactionTemplate;
 	private final SecurityEventLogger securityEventLogger;
 	private final BookingStatusEventBus eventBus;
+	private final InvoiceRepository invoiceRepository;
+	private final AdminAuditLogger auditLogger;
 
 	public BookingConfirmationService(
 			PaymentGatewayAdapter paymentGateway,
@@ -74,7 +80,8 @@ public class BookingConfirmationService {
 			TransactionTemplate transactionTemplate) {
 		this(paymentGateway, objectMapper, bookingRepository, unitRepository, propertyRepository,
 				couponRepository, blockRepository, leafUnitResolver, redisLockService,
-				financeLedgerService, outboxRepository, transactionTemplate, new SecurityEventLogger(), null);
+				financeLedgerService, outboxRepository, transactionTemplate, new SecurityEventLogger(),
+				null, null, null);
 	}
 
 	public BookingConfirmationService(
@@ -93,7 +100,29 @@ public class BookingConfirmationService {
 			SecurityEventLogger securityEventLogger) {
 		this(paymentGateway, objectMapper, bookingRepository, unitRepository, propertyRepository,
 				couponRepository, blockRepository, leafUnitResolver, redisLockService,
-				financeLedgerService, outboxRepository, transactionTemplate, securityEventLogger, null);
+				financeLedgerService, outboxRepository, transactionTemplate, securityEventLogger,
+				null, null, null);
+	}
+
+	public BookingConfirmationService(
+			PaymentGatewayAdapter paymentGateway,
+			ObjectMapper objectMapper,
+			BookingRepository bookingRepository,
+			UnitRepository unitRepository,
+			PropertyRepository propertyRepository,
+			CouponRepository couponRepository,
+			AvailabilityBlockRepository blockRepository,
+			LeafUnitResolver leafUnitResolver,
+			RedisLeafUnitLockService redisLockService,
+			FinanceLedgerService financeLedgerService,
+			OutboxEventRepository outboxRepository,
+			TransactionTemplate transactionTemplate,
+			SecurityEventLogger securityEventLogger,
+			BookingStatusEventBus eventBus) {
+		this(paymentGateway, objectMapper, bookingRepository, unitRepository, propertyRepository,
+				couponRepository, blockRepository, leafUnitResolver, redisLockService,
+				financeLedgerService, outboxRepository, transactionTemplate, securityEventLogger,
+				eventBus, null, null);
 	}
 
 	@Autowired
@@ -111,7 +140,9 @@ public class BookingConfirmationService {
 			OutboxEventRepository outboxRepository,
 			TransactionTemplate transactionTemplate,
 			SecurityEventLogger securityEventLogger,
-			BookingStatusEventBus eventBus) {
+			BookingStatusEventBus eventBus,
+			InvoiceRepository invoiceRepository,
+			AdminAuditLogger auditLogger) {
 		this.paymentGateway = paymentGateway;
 		this.objectMapper = objectMapper;
 		this.bookingRepository = bookingRepository;
@@ -126,6 +157,8 @@ public class BookingConfirmationService {
 		this.transactionTemplate = transactionTemplate;
 		this.securityEventLogger = securityEventLogger;
 		this.eventBus = eventBus;
+		this.invoiceRepository = invoiceRepository;
+		this.auditLogger = auditLogger;
 	}
 
 	public void processRazorpayWebhook(String rawBody, String signatureHeader) {
@@ -160,6 +193,47 @@ public class BookingConfirmationService {
 				razorpayPaymentId, razorpayOrderId, paymentLinkId, capturedPaise));
 	}
 
+	@Transactional
+	public BookingStatusResponse confirmOfflinePayment(
+			String bookingCode,
+			String rawPaymentReference,
+			UUID actorUserId) {
+		if (rawPaymentReference == null || rawPaymentReference.trim().length() < 3
+				|| rawPaymentReference.trim().length() > 120) {
+			throw new BadRequestException(
+					"INVALID_PAYMENT_REFERENCE",
+					"Payment reference must be between 3 and 120 characters");
+		}
+		String paymentReference = rawPaymentReference.trim();
+		String normalizedCode = bookingCode.trim().toUpperCase(Locale.ROOT);
+		BookingEntity booking = bookingRepository.findByBookingCodeForUpdate(normalizedCode)
+				.orElseThrow(() -> new ResourceNotFoundException("BOOKING_NOT_FOUND", "Booking not found"));
+
+		if (booking.getStatus() == BookingStatus.CONFIRMED) {
+			if (paymentReference.equals(booking.getOfflinePaymentReference())) {
+				String existingInvoice = invoiceRepository != null
+						? invoiceRepository.findFirstByBookingIdAndInvoiceTypeOrderByIssuedAtAsc(
+										booking.getId(), InvoiceType.GUEST_ACCOMMODATION)
+								.map(InvoiceEntity::getInvoiceNumber)
+								.orElse(null)
+						: null;
+				return toStatusSnapshot(booking, existingInvoice);
+			}
+			throw new ConflictException("BOOKING_ALREADY_CONFIRMED",
+					"Booking " + booking.getBookingCode() + " is already confirmed");
+		}
+		if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.EXPIRED) {
+			throw new ConflictException("BOOKING_NOT_CONFIRMABLE",
+					"Booking " + booking.getBookingCode() + " is in state " + booking.getStatus());
+		}
+
+		BookingStatusResponse snapshot = confirmBookingAtomically(booking, null, paymentReference, actorUserId);
+		if (auditLogger != null) {
+			auditLogger.logMutation(actorUserId, "CONFIRM_OFFLINE_PAYMENT", "BOOKING", booking.getId());
+		}
+		return snapshot;
+	}
+
 	private void confirmCapturedPayment(
 			String razorpayPaymentId,
 			String razorpayOrderId,
@@ -188,6 +262,10 @@ public class BookingConfirmationService {
 				throw new ConflictException("ORDER_PAYMENT_MISMATCH",
 						"Order already confirmed with a different Razorpay payment ID");
 			}
+			if (booking.getOfflinePaymentReference() != null && booking.getRazorpayPaymentId() == null) {
+				throw new ConflictException("ORDER_PAYMENT_MISMATCH",
+						"Booking already confirmed via offline payment reference");
+			}
 			return;
 		}
 		if (booking.getStatus() != BookingStatus.PENDING && booking.getStatus() != BookingStatus.EXPIRED) {
@@ -204,6 +282,14 @@ public class BookingConfirmationService {
 					"Captured paise " + capturedPaise + " does not match expected " + expectedPaise);
 		}
 
+		confirmBookingAtomically(booking, razorpayPaymentId, null, null);
+	}
+
+	private BookingStatusResponse confirmBookingAtomically(
+			BookingEntity booking,
+			String razorpayPaymentId,
+			String offlinePaymentReference,
+			UUID offlineConfirmedBy) {
 		UnitEntity targetUnit = unitRepository.findById(booking.getUnitId())
 				.orElseThrow(() -> new ResourceNotFoundException("UNIT_NOT_FOUND", "Unit not found"));
 		PropertyEntity property = propertyRepository.findById(booking.getPropertyId())
@@ -236,7 +322,14 @@ public class BookingConfirmationService {
 		}
 
 		booking.setStatus(BookingStatus.CONFIRMED);
-		booking.setRazorpayPaymentId(razorpayPaymentId);
+		if (razorpayPaymentId != null) {
+			booking.setRazorpayPaymentId(razorpayPaymentId);
+		}
+		if (offlinePaymentReference != null) {
+			booking.setOfflinePaymentReference(offlinePaymentReference);
+			booking.setOfflineConfirmedBy(offlineConfirmedBy);
+			booking.setOfflineConfirmedAt(Instant.now());
+		}
 		bookingRepository.save(booking);
 
 		if (booking.getCouponId() != null) {
@@ -259,6 +352,9 @@ public class BookingConfirmationService {
 		outboxPayload.put("checkIn", booking.getCheckIn().toString());
 		outboxPayload.put("checkOut", booking.getCheckOut().toString());
 		outboxPayload.put("totalPayable", booking.getTotalPayable());
+		if (offlinePaymentReference != null) {
+			outboxPayload.put("paymentReference", offlinePaymentReference);
+		}
 		if (invoice.getInvoiceType() == InvoiceType.GUEST_ACCOMMODATION) {
 			outboxPayload.put("invoiceNumber", invoice.getInvoiceNumber());
 		}
@@ -274,21 +370,7 @@ public class BookingConfirmationService {
 		String invoiceNumber = invoice.getInvoiceType() == InvoiceType.GUEST_ACCOMMODATION
 				? invoice.getInvoiceNumber()
 				: null;
-		BookingStatusResponse sseSnapshot = new BookingStatusResponse(
-				booking.getBookingCode(),
-				booking.getStatus(),
-				booking.getSource(),
-				booking.getPropertyId(),
-				booking.getUnitId(),
-				booking.getCheckIn(),
-				booking.getCheckOut(),
-				booking.getAdults(),
-				booking.getChildren(),
-				booking.getTotalPayable(),
-				booking.getSecurityDeposit(),
-				booking.getRazorpayOrderId(),
-				booking.getExpiresAt(),
-				invoiceNumber);
+		BookingStatusResponse sseSnapshot = toStatusSnapshot(booking, invoiceNumber);
 
 		if (TransactionSynchronizationManager.isActualTransactionActive()) {
 			TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -305,5 +387,24 @@ public class BookingConfirmationService {
 		else if (eventBus != null) {
 			eventBus.publish(sseSnapshot);
 		}
+		return sseSnapshot;
+	}
+
+	private static BookingStatusResponse toStatusSnapshot(BookingEntity booking, String invoiceNumber) {
+		return new BookingStatusResponse(
+				booking.getBookingCode(),
+				booking.getStatus(),
+				booking.getSource(),
+				booking.getPropertyId(),
+				booking.getUnitId(),
+				booking.getCheckIn(),
+				booking.getCheckOut(),
+				booking.getAdults(),
+				booking.getChildren(),
+				booking.getTotalPayable(),
+				booking.getSecurityDeposit(),
+				booking.getRazorpayOrderId(),
+				booking.getExpiresAt(),
+				invoiceNumber);
 	}
 }

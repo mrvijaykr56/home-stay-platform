@@ -13,6 +13,7 @@ import {
   roleGuard,
   sanitizeReturnUrl,
 } from './auth.service';
+import { StorefrontConfigService } from './storefront-config.service';
 import {
   addDaysLocal,
   diffDaysLocal,
@@ -340,6 +341,24 @@ describe('AuthStateService, formatters & ProblemDetail', () => {
     expect(router.url).not.toContain('/login');
     expect(formatStayDateLabel('2027-01-14')).toBe('14 Jan 2027');
     expect(formatStayDateLabel('')).toBe('Add date');
+    httpMock.verify();
+  });
+
+  it('loads StorefrontConfigService once, normalizes WhatsApp digits, and falls back cleanly on error', () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const cfg = TestBed.inject(StorefrontConfigService);
+
+    expect(cfg.onlinePaymentsEnabled()).toBe(true);
+    expect(cfg.conciergeWhatsappNumber()).toBe('919800000000');
+
+    cfg.loadConfig().subscribe();
+    cfg.loadConfig().subscribe();
+    const req = httpMock.expectOne('http://localhost:8080/api/v1/public/config');
+    req.flush({ onlinePaymentsEnabled: false, conciergeWhatsappNumber: '+91 99112-23344' });
+
+    expect(cfg.onlinePaymentsEnabled()).toBe(false);
+    expect(cfg.conciergeWhatsappNumber()).toBe('919911223344');
+    expect(cfg.buildWhatsappUrl('Hello Villa')).toBe('https://wa.me/919911223344?text=Hello%20Villa');
     httpMock.verify();
   });
 });

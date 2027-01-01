@@ -79,6 +79,7 @@ public class SecurityConfig {
 								"/api/v1/telemetry/web-vitals",
 								"/api/v1/webhooks/razorpay").permitAll()
 						.requestMatchers(HttpMethod.GET,
+								"/api/v1/public/config",
 								"/api/v1/properties",
 								"/api/v1/properties/*",
 								"/api/v1/properties/*/availability-calendar",

@@ -6,6 +6,7 @@ import {
   API_BASE_URL,
   API_BASE_URL_TOKEN,
   AuthStateService,
+  StorefrontConfigService,
   todayLocalIso,
 } from '@homestay/shared-models';
 import { BookingStatusPageComponent } from './booking-status.page';
@@ -1411,6 +1412,103 @@ describe('Guest Storefront Feature', () => {
     star4.click();
     statusFixture.detectChanges();
     expect(statusFixture.componentInstance.reviewOverall).toBe(4);
+    httpMock.verify();
+  });
+
+  it('switches VillaDetail and Checkout cleanly to WhatsApp-only mode when onlinePaymentsEnabled is false', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const cfg = TestBed.inject(StorefrontConfigService);
+    cfg.applyConfig({ onlinePaymentsEnabled: false, conciergeWhatsappNumber: '919988776655' });
+
+    const pdpFixture = TestBed.createComponent(VillaDetailPageComponent);
+    pdpFixture.componentRef.setInput('slug', 'nanda-skyglass-mukteshwar');
+    pdpFixture.detectChanges();
+
+    httpMock.expectOne((r) => r.url.endsWith('/api/v1/properties/nanda-skyglass-mukteshwar')).flush({
+      property: {
+        id: 'p-wa',
+        name: 'Nanda Skyglass Chalet',
+        slug: 'nanda-skyglass-mukteshwar',
+        city: 'Mukteshwar',
+        state: 'Uttarakhand',
+        address: 'Sitla',
+        latitude: 29.47,
+        longitude: 79.64,
+        securityDepositDefault: 12000,
+        amenities: ['Snow View'],
+        policies: { altitudeFt: 7200 },
+        heroImageUrl: null,
+        bedroomCount: 3,
+        maxGuests: 8,
+        startingNightlyPrice: 20000,
+        stayTotal: 40000,
+        nights: 2,
+        availableUnitCount: 3,
+        averageRating: 4.9,
+        reviewCount: 1,
+      },
+      units: [
+        {
+          id: 'u-wa',
+          propertyId: 'p-wa',
+          parentUnitId: null,
+          name: 'Entire Chalet',
+          unitType: 'ENTIRE_VILLA',
+          baseGuests: 6,
+          maxGuests: 8,
+          weekdayPrice: 20000,
+          weekendPrice: 22000,
+          extraGuestPrice: 1500,
+          active: true,
+        },
+      ],
+      mealPlans: [],
+      media: [],
+      availableUnitIds: ['u-wa'],
+    });
+    httpMock.match((r) => r.url.includes('/availability-calendar') || r.url.includes('/reviews')).forEach((r) =>
+      r.flush(r.request.url.includes('/reviews') ? { summary: null, reviews: [] } : { days: [] }),
+    );
+    httpMock.expectOne((r) => r.url.endsWith('/api/v1/bookings/quote')).flush({
+      unitId: 'u-wa',
+      checkIn: '2028-05-01',
+      checkOut: '2028-05-03',
+      nights: 2,
+      baseTariff: 40000,
+      extraGuestTotal: 0,
+      mealTotal: 0,
+      discountAmount: 0,
+      appliedCouponCode: null,
+      cgstAmount: 2400,
+      sgstAmount: 2400,
+      igstAmount: 0,
+      gstAmount: 4800,
+      securityDeposit: 12000,
+      totalPayable: 56800,
+      unitAvailable: true,
+      available: true,
+      gstSlabPercentage: 12,
+    });
+
+    await pdpFixture.whenStable();
+    pdpFixture.detectChanges();
+
+    const pdpEl = pdpFixture.nativeElement as HTMLElement;
+    expect(pdpEl.querySelector('[data-testid="proceed-to-pay-btn"]')).toBeNull();
+    const waCta = pdpEl.querySelector('[data-testid="whatsapp-concierge-btn"]') as HTMLAnchorElement;
+    expect(waCta).toBeTruthy();
+    expect(waCta.textContent?.trim()).toBe('Book via WhatsApp Concierge');
+    expect(waCta.href).toContain('https://wa.me/919988776655');
+
+    const checkoutFixture = TestBed.createComponent(CheckoutPageComponent);
+    checkoutFixture.componentRef.setInput('holdId', 'new');
+    checkoutFixture.detectChanges();
+    await checkoutFixture.whenStable();
+    checkoutFixture.detectChanges();
+
+    const checkoutEl = checkoutFixture.nativeElement as HTMLElement;
+    expect(checkoutEl.querySelector('[data-testid="checkout-whatsapp-only-notice"]')).toBeTruthy();
+    expect(checkoutEl.querySelector('[data-testid="proceed-to-pay-btn"]')).toBeNull();
     httpMock.verify();
   });
 });

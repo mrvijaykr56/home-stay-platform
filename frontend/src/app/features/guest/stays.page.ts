@@ -6,6 +6,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import {
   PageResponse,
   PublicPropertyDto,
+  StorefrontConfigService,
   addDaysLocal,
   diffDaysLocal,
   formatStayDateLabel,
@@ -467,6 +468,7 @@ export class StaysPageComponent {
   private readonly router = inject(Router);
   private readonly seo = inject(SeoJsonLdService);
   private readonly catalogStore = inject(GuestCatalogStoreService);
+  private readonly storefrontConfig = inject(StorefrontConfigService);
   private readonly telemetry = inject(WebVitalsTelemetryService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -675,7 +677,7 @@ export class StaysPageComponent {
     const guests = Math.max(1, this.adults + this.children);
     const dates = this.checkIn && this.checkOut ? ` for ${this.checkIn} to ${this.checkOut}` : '';
     const text = `Hi, I am looking for villas in ${this.cityDisplay()}${dates} for ${guests} guests.`;
-    return `https://wa.me/919800000000?text=${encodeURIComponent(text)}`;
+    return this.storefrontConfig.buildWhatsappUrl(text);
   }
 
   detailQueryParams(): Record<string, string | number> {

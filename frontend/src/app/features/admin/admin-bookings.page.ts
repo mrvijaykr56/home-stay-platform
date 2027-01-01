@@ -9,6 +9,7 @@ import {
   InrCurrencyPipe,
   OpsCaretakerAssignmentResponse,
   PropertyDto,
+  StorefrontConfigService,
   ToastService,
   UnitDto,
   formatStayDateLabel,
@@ -44,6 +45,63 @@ import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxur
       }
       @if (errorMsg()) {
         <div class="rounded-2xl border border-[#B91C1C]/30 bg-red-50/80 p-3.5 text-sm text-[#B91C1C]" role="alert">{{ errorMsg() }}</div>
+      }
+
+      @if (confirmOfflineTarget(); as offlineTarget) {
+        <div
+          class="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/55 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          data-testid="confirm-offline-modal"
+        >
+          <div class="w-full max-w-md rounded-2xl border border-[#E7E0D6] bg-white p-6 shadow-xl">
+            <p class="eyebrow-luxury text-[#0D6B61]">Concierge Offline Settlement</p>
+            <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Confirm Payment for {{ offlineTarget }}</h2>
+            <p class="mt-2 text-sm text-[#57534E]">
+              Enter the verified UPI UTR, IMPS/NEFT reference, or cash receipt ID. This locks physical rooms, generates GST invoices, and logs the payout ledger atomically.
+            </p>
+            <form (ngSubmit)="executeConfirmOffline()" class="mt-4 space-y-4">
+              <div>
+                <label for="offline-ref-input" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
+                  Payment / UTR Reference
+                </label>
+                <input
+                  id="offline-ref-input"
+                  type="text"
+                  required
+                  minlength="3"
+                  maxlength="120"
+                  [(ngModel)]="offlinePaymentRef"
+                  name="offlinePaymentRef"
+                  placeholder="e.g. UPI-UTR-412398765432"
+                  data-testid="confirm-offline-ref-input"
+                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
+                />
+              </div>
+              <div class="flex justify-end gap-3">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  (click)="confirmOfflineTarget.set(null)"
+                  data-testid="confirm-offline-cancel-btn"
+                  class="!rounded-full"
+                >
+                  Cancel
+                </button>
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="submit"
+                  [disabled]="busy() || offlinePaymentRef.trim().length < 3"
+                  data-testid="confirm-offline-submit-btn"
+                  class="!rounded-full"
+                >
+                  {{ busy() ? 'Confirming...' : 'Confirm Booking & Invoice' }}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       }
 
       @if (confirmCancelCode(); as cancelTarget) {
@@ -172,6 +230,12 @@ import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxur
                             Copy
                           </button>
                         }
+                        @if (b.offlinePaymentReference) {
+                          <br />
+                          <span class="tabular-nums mt-1 inline-block text-[10px] font-medium text-[#166534]">
+                            Ref: {{ b.offlinePaymentReference }}
+                          </span>
+                        }
                       </td>
                       <td class="px-3 py-3.5">
                         <span
@@ -190,19 +254,34 @@ import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxur
                       </td>
                       <td class="tabular-nums px-3 py-3.5 text-right font-semibold text-[#1C1917]">{{ b.totalPayable | inr }}</td>
                       <td class="px-3 py-3.5">
-                        @if (b.status === 'PENDING' || b.status === 'CONFIRMED') {
-                          <button
-                            mat-stroked-button
-                            color="warn"
-                            type="button"
-                            (click)="cancelBooking(b.bookingCode)"
-                            [disabled]="busy()"
-                            data-testid="admin-cancel-booking-btn"
-                            class="!rounded-full"
-                          >
-                            Cancel
-                          </button>
-                        }
+                        <div class="flex flex-wrap gap-1.5">
+                          @if (b.status === 'PENDING' || b.status === 'EXPIRED') {
+                            <button
+                              mat-flat-button
+                              color="primary"
+                              type="button"
+                              (click)="openOfflineConfirm(b.bookingCode)"
+                              [disabled]="busy()"
+                              data-testid="admin-confirm-offline-btn"
+                              class="!rounded-full"
+                            >
+                              Confirm Paid
+                            </button>
+                          }
+                          @if (b.status === 'PENDING' || b.status === 'CONFIRMED') {
+                            <button
+                              mat-stroked-button
+                              color="warn"
+                              type="button"
+                              (click)="cancelBooking(b.bookingCode)"
+                              [disabled]="busy()"
+                              data-testid="admin-cancel-booking-btn"
+                              class="!rounded-full"
+                            >
+                              Cancel
+                            </button>
+                          }
+                        </div>
                       </td>
                     </tr>
                   } @empty {
@@ -220,7 +299,11 @@ import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxur
           <mat-card class="luxury-card min-w-0 max-w-full p-5 sm:p-6">
             <p class="eyebrow-luxury text-[#0D6B61]">Concierge Desk</p>
             <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">Manual WhatsApp Booking</h2>
-            <p class="mt-1 text-xs text-[#57534E]">Generates a 60–360 minute Leaf-Unit lock and Razorpay Payment Link.</p>
+            <p class="mt-1 text-xs text-[#57534E]">
+              {{ storefrontConfig.onlinePaymentsEnabled()
+                ? 'Generates a 60–360 minute Leaf-Unit lock and Razorpay Payment Link.'
+                : 'Generates a 60–360 minute Leaf-Unit hold ready for offline UPI / Bank confirmation.' }}
+            </p>
 
             <form (ngSubmit)="createManual()" class="mt-4 space-y-3 text-xs">
               <div>
@@ -309,7 +392,13 @@ import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxur
                 data-testid="manual-wa-submit"
                 class="w-full !rounded-full"
               >
-                {{ busy() ? 'Creating Hold...' : 'Create WhatsApp Hold & Payment Link' }}
+                {{
+                  busy()
+                    ? 'Creating Hold...'
+                    : (storefrontConfig.onlinePaymentsEnabled()
+                      ? 'Create WhatsApp Hold & Payment Link'
+                      : 'Create WhatsApp Hold')
+                }}
               </button>
             </form>
 
@@ -323,21 +412,33 @@ import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxur
             @if (createdHold(); as ch) {
               <div class="mt-4 rounded-xl border border-[#166534]/25 bg-emerald-50/80 p-3.5 text-xs" data-testid="manual-wa-payment-link">
                 <p class="font-semibold text-[#166534]">Hold {{ ch.bookingCode }} created ({{ ch.holdTtlMinutes }}m)</p>
-                <a
-                  [href]="ch.paymentLinkUrl || '#'"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="mt-1 block break-all font-mono text-[#1F3A32] underline"
-                >
-                  {{ ch.paymentLinkUrl }}
-                </a>
                 @if (ch.paymentLinkUrl) {
+                  <a
+                    [href]="ch.paymentLinkUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="mt-1 block break-all font-mono text-[#1F3A32] underline"
+                  >
+                    {{ ch.paymentLinkUrl }}
+                  </a>
                   <button
                     type="button"
                     (click)="copyLink(ch.paymentLinkUrl!)"
                     class="mt-2.5 rounded-full bg-[#1F3A32] px-3.5 py-1 text-[11px] font-semibold text-[#FAF8F5]"
                   >
                     Copy Payment Link
+                  </button>
+                } @else {
+                  <p class="tabular-nums mt-1 text-[#57534E]">
+                    Total payable {{ ch.totalPayable | inr }} — awaiting offline UPI / NEFT settlement.
+                  </p>
+                  <button
+                    type="button"
+                    (click)="openOfflineConfirm(ch.bookingCode)"
+                    data-testid="manual-wa-confirm-offline-shortcut"
+                    class="mt-2.5 rounded-full bg-[#1F3A32] px-3.5 py-1 text-[11px] font-semibold text-[#FAF8F5]"
+                  >
+                    Confirm Offline Payment
                   </button>
                 }
               </div>
@@ -390,6 +491,7 @@ import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxur
 export class AdminBookingsPageComponent implements OnInit {
   private readonly api = inject(AdminApiService);
   private readonly toast = inject(ToastService);
+  readonly storefrontConfig = inject(StorefrontConfigService);
   readonly minDate = todayLocalIso();
 
   readonly properties = signal<PropertyDto[]>([]);
@@ -401,8 +503,10 @@ export class AdminBookingsPageComponent implements OnInit {
   readonly busy = signal(false);
   readonly waCalendarOpen = signal(false);
   readonly confirmCancelCode = signal<string | null>(null);
+  readonly confirmOfflineTarget = signal<string | null>(null);
   readonly feedback = signal<string | null>(null);
   readonly errorMsg = signal<string | null>(null);
+  offlinePaymentRef = '';
 
   readonly filterPropertyOptions = computed<LuxurySelectOption<string>[]>(() => [
     { value: '', label: 'All Properties' },
@@ -523,6 +627,39 @@ export class AdminBookingsPageComponent implements OnInit {
   cancelBooking(code: string): void {
     if (this.busy()) return;
     this.confirmCancelCode.set(code);
+  }
+
+  openOfflineConfirm(code: string): void {
+    if (this.busy()) return;
+    this.offlinePaymentRef = '';
+    this.confirmOfflineTarget.set(code);
+  }
+
+  executeConfirmOffline(): void {
+    const code = this.confirmOfflineTarget();
+    const ref = this.offlinePaymentRef.trim();
+    if (!code || ref.length < 3 || this.busy()) return;
+    this.busy.set(true);
+    this.errorMsg.set(null);
+    this.api.confirmOfflinePayment(code, ref).subscribe({
+      next: (res) => {
+        this.busy.set(false);
+        this.confirmOfflineTarget.set(null);
+        this.offlinePaymentRef = '';
+        const msg = res.invoiceNumber
+          ? `Booking ${res.bookingCode} confirmed offline (${ref}). Invoice ${res.invoiceNumber} issued.`
+          : `Booking ${res.bookingCode} confirmed offline (${ref}).`;
+        this.feedback.set(msg);
+        this.toast.success(msg);
+        this.loadBookings();
+      },
+      error: (err) => {
+        this.busy.set(false);
+        const msg = parseProblemError(err, 'Offline confirmation failed').message;
+        this.errorMsg.set(msg);
+        this.toast.error(msg);
+      },
+    });
   }
 
   executeCancelBooking(): void {

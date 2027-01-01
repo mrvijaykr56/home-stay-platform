@@ -38,8 +38,11 @@ app:
     cookie-secure: ${AUTH_COOKIE_SECURE:true}
   razorpay:
     allow-stub: false
+  payments:
+    online-enabled: ${APP_PAYMENTS_ONLINE_ENABLED:true}
   prod:
     require-live-integrations: ${PROD_REQUIRE_LIVE_INTEGRATIONS:true}
+    require-otp-delivery-channel: ${PROD_REQUIRE_OTP_DELIVERY_CHANNEL:${APP_PAYMENTS_ONLINE_ENABLED:true}}
 
 logging:
   level:

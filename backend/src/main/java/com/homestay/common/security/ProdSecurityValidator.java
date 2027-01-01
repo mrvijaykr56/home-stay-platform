@@ -4,6 +4,7 @@ import com.homestay.common.config.AuthProperties;
 import com.homestay.common.config.BootstrapAdminProperties;
 import com.homestay.common.config.CorsProperties;
 import com.homestay.common.config.NotificationProperties;
+import com.homestay.common.config.PaymentsProperties;
 import com.homestay.common.config.RazorpayProperties;
 import com.homestay.common.config.StorageProperties;
 import jakarta.annotation.PostConstruct;
@@ -36,14 +37,30 @@ public class ProdSecurityValidator {
 	private final StorageProperties storageProperties;
 	private final CorsProperties corsProperties;
 	private final BootstrapAdminProperties bootstrapAdminProperties;
+	private final PaymentsProperties paymentsProperties;
 	private final boolean requireLiveIntegrations;
+	private final boolean requireOtpDeliveryChannel;
 
 	public ProdSecurityValidator(
 			AuthProperties authProperties,
 			RazorpayProperties razorpayProperties,
 			NotificationProperties notificationProperties,
 			StorageProperties storageProperties) {
-		this(authProperties, razorpayProperties, notificationProperties, storageProperties, null, null, false);
+		this(authProperties, razorpayProperties, notificationProperties, storageProperties,
+				null, null, new PaymentsProperties(), false, false);
+	}
+
+	public ProdSecurityValidator(
+			AuthProperties authProperties,
+			RazorpayProperties razorpayProperties,
+			NotificationProperties notificationProperties,
+			StorageProperties storageProperties,
+			CorsProperties corsProperties,
+			BootstrapAdminProperties bootstrapAdminProperties,
+			boolean requireLiveIntegrations) {
+		this(authProperties, razorpayProperties, notificationProperties, storageProperties,
+				corsProperties, bootstrapAdminProperties, new PaymentsProperties(),
+				requireLiveIntegrations, requireLiveIntegrations);
 	}
 
 	@Autowired
@@ -54,14 +71,18 @@ public class ProdSecurityValidator {
 			StorageProperties storageProperties,
 			CorsProperties corsProperties,
 			BootstrapAdminProperties bootstrapAdminProperties,
-			@Value("${app.prod.require-live-integrations:true}") boolean requireLiveIntegrations) {
+			PaymentsProperties paymentsProperties,
+			@Value("${app.prod.require-live-integrations:true}") boolean requireLiveIntegrations,
+			@Value("${app.prod.require-otp-delivery-channel:true}") boolean requireOtpDeliveryChannel) {
 		this.authProperties = authProperties;
 		this.razorpayProperties = razorpayProperties;
 		this.notificationProperties = notificationProperties;
 		this.storageProperties = storageProperties;
 		this.corsProperties = corsProperties;
 		this.bootstrapAdminProperties = bootstrapAdminProperties;
+		this.paymentsProperties = paymentsProperties != null ? paymentsProperties : new PaymentsProperties();
 		this.requireLiveIntegrations = requireLiveIntegrations;
+		this.requireOtpDeliveryChannel = requireOtpDeliveryChannel;
 	}
 
 	@PostConstruct
@@ -117,11 +138,15 @@ public class ProdSecurityValidator {
 			}
 			OutboundUrlValidator.validateExternalUrl(
 					storageProperties.getPublicMediaCdnBaseUrl(), false, "app.storage.public-media-cdn-base-url");
-			if (!razorpayProperties.isLiveConfigured()) {
-				throw new IllegalStateException("RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET are required in prod");
+			if (paymentsProperties.isOnlineEnabled()) {
+				if (!razorpayProperties.isLiveConfigured()) {
+					throw new IllegalStateException("RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET are required in prod");
+				}
+				rejectPlaceholder(razorpayProperties.getWebhookSecret(), "RAZORPAY_WEBHOOK_SECRET");
 			}
-			rejectPlaceholder(razorpayProperties.getWebhookSecret(), "RAZORPAY_WEBHOOK_SECRET");
-			if (!notificationProperties.hasWhatsappConfigured() && !notificationProperties.hasOtpWebhookConfigured()) {
+			if (requireOtpDeliveryChannel
+					&& !notificationProperties.hasWhatsappConfigured()
+					&& !notificationProperties.hasOtpWebhookConfigured()) {
 				throw new IllegalStateException(
 						"Live OTP delivery channel (WHATSAPP_API_URL+WHATSAPP_API_TOKEN or OTP_SMS_API_URL+OTP_SMS_API_TOKEN) is required in prod");
 			}

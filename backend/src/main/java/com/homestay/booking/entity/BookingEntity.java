@@ -127,6 +127,15 @@ public class BookingEntity {
 	@Column(name = "payment_link_url", columnDefinition = "TEXT")
 	private String paymentLinkUrl;
 
+	@Column(name = "offline_payment_reference", length = 120)
+	private String offlinePaymentReference;
+
+	@Column(name = "offline_confirmed_by")
+	private UUID offlineConfirmedBy;
+
+	@Column(name = "offline_confirmed_at")
+	private Instant offlineConfirmedAt;
+
 	@Column(name = "expires_at")
 	private Instant expiresAt;
 
@@ -502,5 +511,29 @@ public class BookingEntity {
 
 	public void setCheckedOutAt(Instant checkedOutAt) {
 		this.checkedOutAt = checkedOutAt;
+	}
+
+	public String getOfflinePaymentReference() {
+		return offlinePaymentReference;
+	}
+
+	public void setOfflinePaymentReference(String offlinePaymentReference) {
+		this.offlinePaymentReference = offlinePaymentReference;
+	}
+
+	public UUID getOfflineConfirmedBy() {
+		return offlineConfirmedBy;
+	}
+
+	public void setOfflineConfirmedBy(UUID offlineConfirmedBy) {
+		this.offlineConfirmedBy = offlineConfirmedBy;
+	}
+
+	public Instant getOfflineConfirmedAt() {
+		return offlineConfirmedAt;
+	}
+
+	public void setOfflineConfirmedAt(Instant offlineConfirmedAt) {
+		this.offlineConfirmedAt = offlineConfirmedAt;
 	}
 }

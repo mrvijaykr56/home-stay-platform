@@ -137,8 +137,8 @@ function attachStrictMonitor(page: Page, projectName: string): StrictMonitor {
     const isMediaStreamAbort = req.resourceType() === 'media' || /\.(mp4|webm)(\?|$)/i.test(req.url());
     const isNavigatingMediaAssetAbort =
       isMainNavigating &&
-      req.resourceType() === 'image' &&
-      req.url().includes('/media/properties/');
+      (req.resourceType() === 'image' || req.resourceType() === 'font') &&
+      req.url().includes('/media/');
     const isBenignAbort =
       (reason === 'net::ERR_ABORTED' || /cancelled|aborted/i.test(reason)) &&
       (isMediaStreamAbort ||

@@ -9,9 +9,10 @@ Follow this runbook to transition **Haven & Hearth** cleanly from `dev` to `prod
 On boot in `prod` ([application-prod.yml](file:///d:/WorkSpace/homestay-platform/backend/src/main/resources/application-prod.yml) and [ProdSecurityValidator.java](file:///d:/WorkSpace/homestay-platform/backend/src/main/java/com/homestay/common/security/ProdSecurityValidator.java)), the Spring Boot backend aborts startup if any unsafe default exists:
 - `AUTH_COOKIE_SECURE` must be `true`.
 - `JWT_SECRET` must be >= 32 UTF-8 bytes without placeholder strings (`local-dev`, `changeme`, `replace-with`, `dev-secret`, `test-secret`).
-- `RAZORPAY_ALLOW_STUB` is locked to `false`; `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are mandatory.
+- `RAZORPAY_ALLOW_STUB` is locked to `false`. When `APP_PAYMENTS_ONLINE_ENABLED=true` (default in `prod`), `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are mandatory; set `APP_PAYMENTS_ONLINE_ENABLED=false` + `PROD_REQUIRE_OTP_DELIVERY_CHANNEL=false` for Phase 1 WhatsApp Concierge + Admin offline settlement (`POST /api/v1/admin/bookings/{code}/confirm-offline`) without requiring Razorpay or Meta Cloud OTP keys.
 - `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and an `https://` CDN URL (`R2_PUBLIC_MEDIA_CDN_BASE_URL`, non-localhost) are mandatory.
-- At least one live OTP channel (`WHATSAPP_API_URL` + `WHATSAPP_API_TOKEN`, or `OTP_SMS_API_URL` + `OTP_SMS_API_TOKEN`) is mandatory; plaintext OTP codes are never logged in `prod`.
+- At least one live OTP channel (`WHATSAPP_API_URL` + `WHATSAPP_API_TOKEN`, or `OTP_SMS_API_URL` + `OTP_SMS_API_TOKEN`) is mandatory when `PROD_REQUIRE_OTP_DELIVERY_CHANNEL=true`; plaintext OTP codes are never logged in `prod`.
+- `WHATSAPP_CONCIERGE_NUMBER` sets the Guest Storefront `wa.me/<digits>` Concierge destination served via `GET /api/v1/public/config`.
 - `CORS_ALLOWED_ORIGINS` must explicitly list your HTTPS frontend origins (no `*` wildcard).
 
 ---

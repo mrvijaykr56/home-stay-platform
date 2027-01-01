@@ -24,5 +24,6 @@ public record AdminBookingSummaryResponse(
 		BigDecimal totalPayable,
 		String paymentLinkUrl,
 		Instant expiresAt,
-		Instant createdAt) {
+		Instant createdAt,
+		String offlinePaymentReference) {
 }

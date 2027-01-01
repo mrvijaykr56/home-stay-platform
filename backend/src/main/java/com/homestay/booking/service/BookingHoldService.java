@@ -9,6 +9,7 @@ import com.homestay.catalog.repository.PropertyRepository;
 import com.homestay.catalog.entity.UnitEntity;
 import com.homestay.catalog.repository.UnitRepository;
 import com.homestay.common.config.BookingProperties;
+import com.homestay.common.config.PaymentsProperties;
 import com.homestay.common.exception.BadRequestException;
 import com.homestay.common.exception.ConflictException;
 import com.homestay.common.exception.ResourceNotFoundException;
@@ -25,6 +26,7 @@ import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,6 +53,7 @@ public class BookingHoldService {
 	private final RedisLeafUnitLockService redisLockService;
 	private final PaymentGatewayAdapter paymentGateway;
 	private final BookingProperties bookingProperties;
+	private final PaymentsProperties paymentsProperties;
 	private final TransactionTemplate transactionTemplate;
 
 	public BookingHoldService(
@@ -65,6 +68,25 @@ public class BookingHoldService {
 			PaymentGatewayAdapter paymentGateway,
 			BookingProperties bookingProperties,
 			TransactionTemplate transactionTemplate) {
+		this(bookingRepository, blockRepository, unitRepository, propertyRepository, couponRepository,
+				pricingService, leafUnitResolver, redisLockService, paymentGateway, bookingProperties,
+				new PaymentsProperties(), transactionTemplate);
+	}
+
+	@Autowired
+	public BookingHoldService(
+			BookingRepository bookingRepository,
+			AvailabilityBlockRepository blockRepository,
+			UnitRepository unitRepository,
+			PropertyRepository propertyRepository,
+			CouponRepository couponRepository,
+			PricingService pricingService,
+			LeafUnitResolver leafUnitResolver,
+			RedisLeafUnitLockService redisLockService,
+			PaymentGatewayAdapter paymentGateway,
+			BookingProperties bookingProperties,
+			PaymentsProperties paymentsProperties,
+			TransactionTemplate transactionTemplate) {
 		this.bookingRepository = bookingRepository;
 		this.blockRepository = blockRepository;
 		this.unitRepository = unitRepository;
@@ -75,10 +97,16 @@ public class BookingHoldService {
 		this.redisLockService = redisLockService;
 		this.paymentGateway = paymentGateway;
 		this.bookingProperties = bookingProperties;
+		this.paymentsProperties = paymentsProperties != null ? paymentsProperties : new PaymentsProperties();
 		this.transactionTemplate = transactionTemplate;
 	}
 
 	public BookingHoldResult createDirectHold(BookingHoldRequest req, String rawIdempotencyKey, UUID guestUserId) {
+		if (!paymentsProperties.isOnlineEnabled()) {
+			throw new BadRequestException(
+					"ONLINE_PAYMENTS_DISABLED",
+					"Direct online checkout is disabled; please reserve via our WhatsApp Concierge desk");
+		}
 		if (rawIdempotencyKey == null || rawIdempotencyKey.isBlank()) {
 			throw new BadRequestException("IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key header is mandatory");
 		}
@@ -216,26 +244,29 @@ public class BookingHoldService {
 
 				BookingEntity saved = bookingRepository.saveAndFlush(booking);
 
-				String keyId = paymentGateway.getPublicKeyId();
-				if (source == BookingSource.WHATSAPP) {
-					PaymentGatewayAdapter.PaymentLinkResult linkResult = paymentGateway.createPaymentLinkDetails(saved, holdTtlMinutes);
-					saved.setPaymentLinkUrl(linkResult.shortUrl());
-					saved.setRazorpayPaymentLinkId(linkResult.linkId());
-					if (linkResult.orderId() != null && !linkResult.orderId().isBlank()) {
-						saved.setRazorpayOrderId(linkResult.orderId());
+				String keyId = null;
+				if (paymentsProperties.isOnlineEnabled()) {
+					keyId = paymentGateway.getPublicKeyId();
+					if (source == BookingSource.WHATSAPP) {
+						PaymentGatewayAdapter.PaymentLinkResult linkResult = paymentGateway.createPaymentLinkDetails(saved, holdTtlMinutes);
+						saved.setPaymentLinkUrl(linkResult.shortUrl());
+						saved.setRazorpayPaymentLinkId(linkResult.linkId());
+						if (linkResult.orderId() != null && !linkResult.orderId().isBlank()) {
+							saved.setRazorpayOrderId(linkResult.orderId());
+						}
+						else {
+							PaymentGatewayAdapter.OrderCreationResult order = paymentGateway.createOrder(saved);
+							saved.setRazorpayOrderId(order.orderId());
+							keyId = order.keyId();
+						}
 					}
 					else {
 						PaymentGatewayAdapter.OrderCreationResult order = paymentGateway.createOrder(saved);
 						saved.setRazorpayOrderId(order.orderId());
 						keyId = order.keyId();
 					}
+					saved = bookingRepository.save(saved);
 				}
-				else {
-					PaymentGatewayAdapter.OrderCreationResult order = paymentGateway.createOrder(saved);
-					saved.setRazorpayOrderId(order.orderId());
-					keyId = order.keyId();
-				}
-				saved = bookingRepository.save(saved);
 
 				return toResponse(saved, keyId);
 			});

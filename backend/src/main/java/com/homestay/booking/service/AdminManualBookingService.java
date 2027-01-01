@@ -104,7 +104,9 @@ public class AdminManualBookingService {
 				payload.put("guestEmail", guest.getEmail());
 			}
 			payload.put("holdTtlMinutes", hold.holdTtlMinutes());
-			payload.put("paymentLinkUrl", hold.paymentLinkUrl());
+			if (hold.paymentLinkUrl() != null && !hold.paymentLinkUrl().isBlank()) {
+				payload.put("paymentLinkUrl", hold.paymentLinkUrl());
+			}
 			payload.put("totalPayable", hold.totalPayable());
 
 			OutboxEventEntity outbox = new OutboxEventEntity();
@@ -168,7 +170,8 @@ public class AdminManualBookingService {
 					b.getTotalPayable(),
 					b.getPaymentLinkUrl(),
 					b.getExpiresAt(),
-					b.getCreatedAt());
+					b.getCreatedAt(),
+					b.getOfflinePaymentReference());
 		}).toList();
 	}
 }

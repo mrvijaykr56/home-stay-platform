@@ -8,6 +8,7 @@ import {
   BookingHoldResponse,
   BookingQuoteResponse,
   SimulatePaymentResponse,
+  StorefrontConfigService,
   ToastService,
   parseProblemError,
 } from '@homestay/shared-models';
@@ -86,6 +87,37 @@ import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
         </div>
       }
 
+      @if (!storefrontConfig.onlinePaymentsEnabled() && !hold()) {
+        <div
+          class="mb-6 rounded-2xl border border-[#1F3A32]/25 bg-white p-7 shadow-luxury"
+          data-testid="checkout-whatsapp-only-notice"
+        >
+          <p class="eyebrow-luxury text-[#0D6B61]">Concierge Reservation</p>
+          <h2 class="mt-1 font-display text-2xl font-semibold text-[#1C1917]">
+            Direct Booking via WhatsApp Concierge
+          </h2>
+          <p class="mt-2 text-sm text-[#57534E]">
+            Online card checkout is disabled right now. Share your selected dates and quote with our Concierge on WhatsApp to lock your villa and pay via verified UPI or Bank Transfer.
+          </p>
+          <div class="mt-5 flex flex-wrap gap-3">
+            <a
+              [href]="whatsappFallbackUrl()"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="checkout-whatsapp-cta"
+              class="rounded-full bg-[#1F3A32] px-6 py-2.5 text-xs font-semibold text-[#FAF8F5] transition hover:bg-[#162B25]"
+            >
+              Reserve via WhatsApp Concierge
+            </a>
+            <a
+              [routerLink]="slug ? ['/villa', slug] : ['/']"
+              class="rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-5 py-2.5 text-xs font-semibold text-[#1C1917] hover:bg-[#F2ECE4]"
+            >
+              Back to Estate Details
+            </a>
+          </div>
+        </div>
+      } @else {
       <div class="grid gap-6 lg:grid-cols-3">
         <div class="space-y-6 lg:col-span-2">
           @if (!auth.isAuthenticated()) {
@@ -287,6 +319,7 @@ import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
           }
         </aside>
       </div>
+      }
     </div>
   `,
 })
@@ -297,6 +330,7 @@ export class CheckoutPageComponent implements OnInit, OnDestroy {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly toast = inject(ToastService);
   private readonly telemetry = inject(WebVitalsTelemetryService);
+  readonly storefrontConfig = inject(StorefrontConfigService);
   readonly auth = inject(AuthStateService);
 
   readonly holdId = input.required<string>();
@@ -319,7 +353,18 @@ export class CheckoutPageComponent implements OnInit, OnDestroy {
     return (
       !h.razorpayKeyId ||
       h.razorpayKeyId === 'rzp_test_stub' ||
-      h.razorpayOrderId.startsWith('order_stub_')
+      (h.razorpayOrderId ?? '').startsWith('order_stub_')
+    );
+  });
+
+  readonly whatsappFallbackUrl = computed(() => {
+    const estate = this.slug || 'Haven & Hearth estate';
+    const dates = this.checkIn && this.checkOut ? ` from ${this.checkIn} to ${this.checkOut}` : '';
+    const guests = Math.max(1, (this.adults || 2) + (this.children || 0));
+    const q = this.quote();
+    const total = q ? ` (Quoted total INR ${q.totalPayable})` : '';
+    return this.storefrontConfig.buildWhatsappUrl(
+      `Hi, I would like to reserve ${estate}${dates} for ${guests} guests${total}.`,
     );
   });
 

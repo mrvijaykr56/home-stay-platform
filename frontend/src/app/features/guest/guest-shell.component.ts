@@ -10,13 +10,13 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
-import { AuthStateService, ToastService, defaultLandingRouteForRole, parseProblemError } from '@homestay/shared-models';
+import { AuthStateService, StorefrontConfigService, ToastService, defaultLandingRouteForRole, parseProblemError } from '@homestay/shared-models';
 import { filter } from 'rxjs';
 import { GuestShortlistStoreService } from './guest-shortlist-store.service';
 import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
 
-const CONCIERGE_WA_URL =
-  'https://wa.me/919800000000?text=Hi%20Haven%20%26%20Hearth%20Concierge%2C%20I%27d%20like%20help%20planning%20an%20Uttarakhand%20villa%20stay.';
+const CONCIERGE_WA_TEXT =
+  "Hi Haven & Hearth Concierge, I'd like help planning an Uttarakhand villa stay.";
 
 const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
   { slug: 'mukteshwar', label: 'Mukteshwar' },
@@ -62,7 +62,7 @@ const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
 
           <nav class="flex items-center gap-2 text-xs font-medium text-[#1C1917] sm:gap-3 sm:text-sm" aria-label="Primary navigation">
             <a
-              [href]="conciergeUrl"
+              [href]="conciergeUrl()"
               target="_blank"
               rel="noopener noreferrer"
               class="hidden items-center gap-1.5 rounded-full bg-[#1F3A32] px-3.5 py-1.5 text-xs font-semibold text-[#FAF8F5] transition hover:bg-[#162B25] sm:inline-flex"
@@ -145,7 +145,7 @@ const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
                 <span class="rounded-full border border-white/20 px-2.5 py-1">Verified Power &amp; Wi-Fi</span>
               </div>
               <a
-                [href]="conciergeUrl"
+                [href]="conciergeUrl()"
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="guest-footer-whatsapp"
@@ -192,7 +192,8 @@ const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
 export class GuestShellComponent implements OnInit {
   readonly auth = inject(AuthStateService);
   readonly shortlistStore = inject(GuestShortlistStoreService);
-  readonly conciergeUrl = CONCIERGE_WA_URL;
+  private readonly storefrontConfig = inject(StorefrontConfigService);
+  readonly conciergeUrl = computed(() => this.storefrontConfig.buildWhatsappUrl(CONCIERGE_WA_TEXT));
   readonly footerDestinations = FOOTER_DESTINATIONS;
   private readonly router = inject(Router);
   private readonly platformId = inject(PLATFORM_ID);

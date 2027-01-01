@@ -215,6 +215,7 @@ function attachStrictMonitor(page: Page, roleLabel: string): StrictMonitor {
   const violations: string[] = [];
   const startedAt = new WeakMap<object, number>();
   let allowedOnce: ((url: string, status: number) => boolean) | null = null;
+  let isMainNavigating = false;
 
   page.on('console', (msg) => {
     const txt = msg.text();
@@ -232,16 +233,28 @@ function attachStrictMonitor(page: Page, roleLabel: string): StrictMonitor {
     violations.push(`[${roleLabel}] pageerror: ${err.message}`);
   });
 
+  page.on('domcontentloaded', () => {
+    isMainNavigating = false;
+  });
+
   page.on('request', (req) => {
     startedAt.set(req, Date.now());
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+      isMainNavigating = true;
+    }
   });
 
   page.on('requestfailed', (req) => {
     const errText = req.failure()?.errorText ?? 'unknown';
     const isMediaStreamAbort = req.resourceType() === 'media' || /\.(mp4|webm)(\?|$)/i.test(req.url());
+    const isNavigatingMediaAssetAbort =
+      isMainNavigating &&
+      (req.resourceType() === 'image' || req.resourceType() === 'font') &&
+      req.url().includes('/media/');
     const isCancelledSearch =
-      errText === 'net::ERR_ABORTED' &&
+      (errText === 'net::ERR_ABORTED' || /cancelled|aborted/i.test(errText)) &&
       (isMediaStreamAbort ||
+        isNavigatingMediaAssetAbort ||
         req.url().includes('/api/v1/bookings/quote') ||
         (req.method() === 'GET' &&
           (req.url().includes('/api/v1/properties') ||
@@ -1534,6 +1547,13 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       const waRow = adminPage.locator('tr', { hasText: waBookingCode }).first();
       await expect(waRow.getByRole('link', { name: 'Pay Link' })).toHaveAttribute('href', /.+/);
       await waRow.getByRole('button', { name: 'Copy', exact: true }).click();
+      await waRow.getByTestId('admin-confirm-offline-btn').click();
+      await expect(adminPage.getByTestId('confirm-offline-modal')).toBeVisible();
+      await adminPage.getByTestId('confirm-offline-ref-input').fill(`UPI-LIVE-${waBookingCode}`);
+      await adminPage.getByTestId('confirm-offline-submit-btn').click();
+      await adminPage.waitForLoadState('networkidle');
+      await expect(waRow).toContainText('CONFIRMED');
+      await expect(waRow).toContainText(`UPI-LIVE-${waBookingCode}`);
       await waRow.getByTestId('admin-cancel-booking-btn').click();
       await expect(adminPage.getByTestId('cancel-confirm-modal')).toBeVisible();
       await adminPage.getByTestId('abort-cancel-btn').click();
@@ -1636,11 +1656,11 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await adminPage.getByTestId('login-switch-account-btn').click();
       await adminPage.getByTestId('login-tab-otp').click();
       await expect(adminPage.getByTestId('login-phone-input')).toBeVisible();
-      cleanupSyntheticBookingsByPhones([waGuestPhone, settleGuestPhone]);
 
       monitor.assertClean('admin-crud');
     } finally {
       await adminCtx.close();
+      cleanupSyntheticBookingsByPhones(['+919900030077', '+919900030088']);
       cleanupTempPropertySlugPrefix('audit-haven-temp-');
       runPsql("DELETE FROM users WHERE phone LIKE '+9199000%' OR phone LIKE '+919711199%';");
     }

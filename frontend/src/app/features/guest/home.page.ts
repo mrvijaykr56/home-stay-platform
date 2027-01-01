@@ -3,6 +3,7 @@ import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject, signal } 
 import { Router, RouterLink } from '@angular/router';
 import {
   PublicPropertyDto,
+  StorefrontConfigService,
   extractMountainMetadata,
   normalizeMediaUrl,
   parseProblemError,
@@ -319,6 +320,7 @@ export class HomePageComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly seo = inject(SeoJsonLdService);
   readonly catalogStore = inject(GuestCatalogStoreService);
+  private readonly storefrontConfig = inject(StorefrontConfigService);
   private readonly telemetry = inject(WebVitalsTelemetryService);
   private readonly platformId = inject(PLATFORM_ID);
   private readonly destroyRef = inject(DestroyRef);
@@ -457,7 +459,7 @@ export class HomePageComponent implements OnInit {
     const guests = Math.max(1, (this.adults || 1) + (this.children || 0));
     const datePart = this.checkIn && this.checkOut ? ` for ${this.checkIn} to ${this.checkOut}` : '';
     const text = `Hi, I am looking for an Uttarakhand villa in ${this.city || 'Mukteshwar'}${datePart} for ${guests} guests.`;
-    return `https://wa.me/919800000000?text=${encodeURIComponent(text)}`;
+    return this.storefrontConfig.buildWhatsappUrl(text);
   }
 
   onSearch(): void {

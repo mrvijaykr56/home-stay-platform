@@ -26,7 +26,7 @@ export default defineConfig({
     command: 'node dist/homestay/server/server.mjs',
     url: 'http://localhost:4200/',
     reuseExistingServer: !process.env['CI'],
-    env: { PORT: '4200' },
+    env: { PORT: '4200', API_UPSTREAM_URL: 'http://127.0.0.1:59999' },
     timeout: 60_000,
   },
 });

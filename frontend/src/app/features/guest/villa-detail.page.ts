@@ -24,6 +24,7 @@ import {
   MealPlanDto,
   PropertyReviewsPageDto,
   PublicPropertyDetailDto,
+  StorefrontConfigService,
   ToastService,
   UnitDto,
   addDaysLocal,
@@ -747,25 +748,44 @@ import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxur
                 <app-quote-summary [quote]="q" testId="quote-breakdown" />
               }
 
-              <button
-                type="button"
-                (click)="proceedToPay()"
-                [disabled]="submitting() || !quote()?.unitAvailable"
-                data-testid="proceed-to-pay-btn"
-                class="mt-5 w-full rounded-full bg-[#1F3A32] py-3 text-sm font-semibold text-[#FAF8F5] transition hover:bg-[#162B25] disabled:opacity-50"
-              >
-                {{ submitting() ? 'Preparing Checkout...' : 'Proceed to Pay' }}
-              </button>
+              @if (storefrontConfig.onlinePaymentsEnabled()) {
+                <button
+                  type="button"
+                  (click)="proceedToPay()"
+                  [disabled]="submitting() || !quote()?.unitAvailable"
+                  data-testid="proceed-to-pay-btn"
+                  class="mt-5 w-full rounded-full bg-[#1F3A32] py-3 text-sm font-semibold text-[#FAF8F5] transition hover:bg-[#162B25] disabled:opacity-50"
+                >
+                  {{ submitting() ? 'Preparing Checkout...' : 'Proceed to Pay' }}
+                </button>
 
-              <a
-                [href]="whatsappConciergeUrl()"
-                target="_blank"
-                rel="noopener"
-                data-testid="whatsapp-concierge-btn"
-                class="mt-2.5 block w-full rounded-full border border-[#0D6B61] py-2.5 text-center text-xs font-semibold text-[#0D6B61] transition hover:bg-[#0D6B61]/10"
-              >
-                Chat with Villa Concierge
-              </a>
+                <a
+                  [href]="whatsappConciergeUrl()"
+                  target="_blank"
+                  rel="noopener"
+                  data-testid="whatsapp-concierge-btn"
+                  class="mt-2.5 block w-full rounded-full border border-[#0D6B61] py-2.5 text-center text-xs font-semibold text-[#0D6B61] transition hover:bg-[#0D6B61]/10"
+                >
+                  Chat with Villa Concierge
+                </a>
+              } @else {
+                <a
+                  [href]="whatsappConciergeUrl()"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="whatsapp-concierge-btn"
+                  class="mt-5 block w-full rounded-full bg-[#1F3A32] py-3 text-center text-sm font-semibold text-[#FAF8F5] transition hover:bg-[#162B25]"
+                >
+                  Book via WhatsApp Concierge
+                </a>
+                <p class="mt-2 text-center text-[11px] leading-relaxed text-[#57534E]" data-testid="pdp-whatsapp-only-note">
+                  @if (quote()?.unitAvailable === false) {
+                    Selected unit is unavailable for these dates — message Concierge for alternate rooms or dates.
+                  } @else {
+                    No card required online · Confirm directly with our Concierge via WhatsApp &amp; UPI / Bank Transfer.
+                  }
+                </p>
+              }
             </aside>
           </div>
         </div>
@@ -802,24 +822,36 @@ import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxur
             }
           </div>
           <div class="flex shrink-0 items-center gap-2">
-            <a
-              [href]="whatsappConciergeUrl()"
-              target="_blank"
-              rel="noopener"
-              aria-label="WhatsApp Concierge"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#0D6B61] bg-white text-xs font-bold text-[#0D6B61]"
-            >
-              WA
-            </a>
-            <button
-              type="button"
-              (click)="proceedToPay()"
-              [disabled]="submitting() || !quote()?.unitAvailable"
-              data-testid="mobile-reserve-btn"
-              class="rounded-full bg-[#1F3A32] px-5 py-2.5 text-xs font-semibold text-[#FAF8F5] disabled:opacity-50"
-            >
-              Reserve
-            </button>
+            @if (storefrontConfig.onlinePaymentsEnabled()) {
+              <a
+                [href]="whatsappConciergeUrl()"
+                target="_blank"
+                rel="noopener"
+                aria-label="WhatsApp Concierge"
+                class="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#0D6B61] bg-white text-xs font-bold text-[#0D6B61]"
+              >
+                WA
+              </a>
+              <button
+                type="button"
+                (click)="proceedToPay()"
+                [disabled]="submitting() || !quote()?.unitAvailable"
+                data-testid="mobile-reserve-btn"
+                class="rounded-full bg-[#1F3A32] px-5 py-2.5 text-xs font-semibold text-[#FAF8F5] disabled:opacity-50"
+              >
+                Reserve
+              </button>
+            } @else {
+              <a
+                [href]="whatsappConciergeUrl()"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="mobile-whatsapp-reserve-btn"
+                class="rounded-full bg-[#1F3A32] px-5 py-2.5 text-xs font-semibold text-[#FAF8F5]"
+              >
+                Book on WhatsApp
+              </a>
+            }
           </div>
         </div>
       } @else {
@@ -842,6 +874,7 @@ export class VillaDetailPageComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly catalogStore = inject(GuestCatalogStoreService);
   private readonly shortlistStore = inject(GuestShortlistStoreService);
+  readonly storefrontConfig = inject(StorefrontConfigService);
   private readonly telemetry = inject(WebVitalsTelemetryService);
 
   private readonly detailTrigger$ = new Subject<boolean>();
@@ -1026,10 +1059,15 @@ export class VillaDetailPageComponent {
     const d = this.detail();
     const q = this.quote();
     const name = d?.property.name ?? this.slug();
+    const unitLabel = d?.units.find((u) => u.id === this.selectedUnitId())?.name;
+    const unitNote = unitLabel ? ` (${unitLabel})` : '';
+    const mealName = d?.mealPlans.find((m) => m.id === this.selectedMealPlanId)?.name;
+    const mealNote = mealName ? ` with ${mealName}` : '';
+    const couponNote = this.couponCode.trim() ? `, coupon ${this.couponCode.trim().toUpperCase()}` : '';
     const guests = Math.max(1, this.adults + this.children);
     const priceNote = q ? ` (Quoted total ${formatInr(q.totalPayable)})` : '';
-    const text = `Hi, I'm interested in ${name} from ${this.checkIn} to ${this.checkOut} for ${guests} guests${priceNote}.`;
-    return `https://wa.me/919800000000?text=${encodeURIComponent(text)}`;
+    const text = `Hi, I'm interested in ${name}${unitNote} from ${this.checkIn} to ${this.checkOut} for ${guests} guests${mealNote}${couponNote}${priceNote}.`;
+    return this.storefrontConfig.buildWhatsappUrl(text);
   });
 
   constructor() {

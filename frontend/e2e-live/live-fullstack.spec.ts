@@ -193,6 +193,7 @@ interface StrictMonitor {
 function attachStrictMonitors(page: Page, roleLabel: string): StrictMonitor {
   const issues: string[] = [];
   const startedAt = new WeakMap<object, number>();
+  let isMainNavigating = false;
 
   page.on('console', (msg) => {
     const txt = msg.text();
@@ -207,16 +208,28 @@ function attachStrictMonitors(page: Page, roleLabel: string): StrictMonitor {
     issues.push(`[${roleLabel}] pageerror: ${err.message}`);
   });
 
+  page.on('domcontentloaded', () => {
+    isMainNavigating = false;
+  });
+
   page.on('request', (req) => {
     startedAt.set(req, Date.now());
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+      isMainNavigating = true;
+    }
   });
 
   page.on('requestfailed', (req) => {
     const errText = req.failure()?.errorText ?? 'unknown';
     const isMediaStreamAbort = req.resourceType() === 'media' || /\.(mp4|webm)(\?|$)/i.test(req.url());
+    const isNavigatingMediaAssetAbort =
+      isMainNavigating &&
+      (req.resourceType() === 'image' || req.resourceType() === 'font') &&
+      req.url().includes('/media/');
     const isCancelledRead =
-      errText === 'net::ERR_ABORTED' &&
+      (errText === 'net::ERR_ABORTED' || /cancelled|aborted/i.test(errText)) &&
       (isMediaStreamAbort ||
+        isNavigatingMediaAssetAbort ||
         req.url().includes('/api/v1/bookings/quote') ||
         (req.method() === 'GET' &&
           (req.url().includes('/api/v1/properties') ||

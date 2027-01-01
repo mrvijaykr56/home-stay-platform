@@ -132,14 +132,7 @@ class WebhookEcoLedgerAndKycIT {
 		String guestToken = "Bearer " + jwtTokenProvider.generateAccessToken(guest);
 		String otherGuestToken = "Bearer " + jwtTokenProvider.generateAccessToken(otherGuest);
 
-		if (taxRuleRepository.count() == 0) {
-			TaxRuleEntity slab = new TaxRuleEntity();
-			slab.setMinNightlyTariff(BigDecimal.ZERO);
-			slab.setGstPct(new BigDecimal("12.00"));
-			slab.setEffectiveFrom(LocalDate.of(2026, 4, 1));
-			slab.setDescription("IT Slab");
-			createdTaxRule = taxRuleRepository.save(slab);
-		}
+		ensureDefaultTaxRule();
 
 		// Property with gst_registered = true (Section 52 0.5% TCS)
 		PropertyEntity prop = new PropertyEntity();
@@ -469,6 +462,113 @@ class WebhookEcoLedgerAndKycIT {
 				.andExpect(status().isConflict());
 		assertThat(bookingRepository.findByBookingCode(staleCode).orElseThrow().getStatus())
 				.isEqualTo(BookingStatus.PENDING);
+	}
+
+	@Test
+	void publicConfigAndAdminOfflinePaymentLifecycleWorksWithoutRazorpay() throws Exception {
+		String suffix = UUID.randomUUID().toString().substring(0, 6);
+		int digits = Math.floorMod(suffix.hashCode(), 900000) + 100000;
+		ensureDefaultTaxRule();
+		UserEntity guest = createUser("Guest Offline " + suffix, "+919844" + digits, null, UserRole.GUEST);
+		UserEntity admin = createUser("Admin Offline " + suffix, "+919845" + digits,
+				"admin-off-" + suffix + "@test.in", UserRole.ADMIN);
+
+		String guestToken = "Bearer " + jwtTokenProvider.generateAccessToken(guest);
+		String adminToken = "Bearer " + jwtTokenProvider.generateAccessToken(admin);
+
+		mockMvc.perform(get("/api/v1/public/config"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.onlinePaymentsEnabled").value(true))
+				.andExpect(jsonPath("$.conciergeWhatsappNumber").isNotEmpty());
+
+		PropertyEntity prop = new PropertyEntity();
+		prop.setOwnerId(admin.getId());
+		prop.setName("Kumaon Pine " + suffix);
+		prop.setSlug("kumaon-pine-" + suffix);
+		prop.setCity("Almora");
+		prop.setState("Uttarakhand");
+		prop.setAddress("Binsar Road");
+		prop.setGstRegistered(false);
+		prop.setCommissionPct(new BigDecimal("20.00"));
+		prop.setSecurityDepositDefault(new BigDecimal("4000.00"));
+		prop.setPublished(true);
+		prop = propertyRepository.save(prop);
+
+		UnitEntity room = new UnitEntity();
+		room.setPropertyId(prop.getId());
+		room.setName("Pine Suite " + suffix);
+		room.setUnitType(UnitType.ROOM);
+		room.setBaseGuests(2);
+		room.setMaxGuests(3);
+		room.setWeekdayPrice(new BigDecimal("5000.00"));
+		room.setWeekendPrice(new BigDecimal("5000.00"));
+		room = unitRepository.save(room);
+
+		String waHoldBody = """
+				{
+				  "unitId": "%s",
+				  "guestPhone": "%s",
+				  "guestName": "Offline Priya",
+				  "checkIn": "2028-09-10",
+				  "checkOut": "2028-09-12",
+				  "adults": 2,
+				  "children": 0,
+				  "pets": 0,
+				  "guestState": "Uttarakhand",
+				  "holdTtlMinutes": 180
+				}
+				""".formatted(room.getId(), guest.getPhone());
+
+		MvcResult holdRes = mockMvc.perform(post("/api/v1/admin/bookings/manual")
+						.header(HttpHeaders.AUTHORIZATION, adminToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(waHoldBody))
+				.andExpect(status().isCreated())
+				.andReturn();
+		String bookingCode = objectMapper.readTree(holdRes.getResponse().getContentAsString())
+				.get("bookingCode").stringValue();
+
+		// Guest cannot call admin confirm-offline -> 403
+		mockMvc.perform(post("/api/v1/admin/bookings/{code}/confirm-offline", bookingCode)
+						.header(HttpHeaders.AUTHORIZATION, guestToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"paymentReference\":\"UPI-FORBIDDEN-01\"}"))
+				.andExpect(status().isForbidden());
+
+		// Admin confirms offline payment -> CONFIRMED, blocks written, invoice + ledger + outbox created
+		mockMvc.perform(post("/api/v1/admin/bookings/{code}/confirm-offline", bookingCode)
+						.header(HttpHeaders.AUTHORIZATION, adminToken)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content("{\"paymentReference\":\"UPI-UTR-" + suffix + "\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("CONFIRMED"))
+				.andExpect(jsonPath("$.invoiceNumber").isNotEmpty());
+
+		BookingEntity confirmed = bookingRepository.findByBookingCode(bookingCode).orElseThrow();
+		assertThat(confirmed.getRazorpayPaymentId()).isNull();
+		assertThat(confirmed.getOfflinePaymentReference()).isEqualTo("UPI-UTR-" + suffix);
+		assertThat(blockRepository.findByBookingId(confirmed.getId())).hasSize(1);
+		assertThat(payoutLedgerRepository.findByBookingIdOrderByCreatedAtAsc(confirmed.getId())).hasSize(1);
+
+		// Cancel confirmed offline booking skips Razorpay API cleanly while freeing room & appending REFUND_ADJUSTMENT
+		mockMvc.perform(post("/api/v1/admin/bookings/{code}/cancel", bookingCode)
+						.header(HttpHeaders.AUTHORIZATION, adminToken))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("CANCELLED"))
+				.andExpect(jsonPath("$.razorpayRefundId").doesNotExist());
+		assertThat(blockRepository.findByBookingId(confirmed.getId())).isEmpty();
+		assertThat(payoutLedgerRepository.findByBookingIdOrderByCreatedAtAsc(confirmed.getId())).hasSize(2);
+	}
+
+	private void ensureDefaultTaxRule() {
+		if (taxRuleRepository.count() == 0) {
+			TaxRuleEntity slab = new TaxRuleEntity();
+			slab.setMinNightlyTariff(BigDecimal.ZERO);
+			slab.setGstPct(new BigDecimal("12.00"));
+			slab.setEffectiveFrom(LocalDate.of(2026, 4, 1));
+			slab.setDescription("IT Slab");
+			createdTaxRule = taxRuleRepository.save(slab);
+		}
 	}
 
 	private static String hmacSha256(String body, String secret) throws Exception {

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { API_BASE_URL, API_BASE_URL_TOKEN } from '@homestay/shared-models';
+import { API_BASE_URL, API_BASE_URL_TOKEN, StorefrontConfigService } from '@homestay/shared-models';
 import { AdminApiService } from './admin-api.service';
 import { AdminBookingsPageComponent } from './admin-bookings.page';
 import { AdminFinancePageComponent } from './admin-finance.page';
@@ -345,6 +345,109 @@ describe('Super Admin Console Feature', () => {
     });
     httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/finance/invoices?month=2029-05`).flush([]);
     expect(fixture.componentInstance.selectedMonth).toBe('2029-05');
+    httpMock.verify();
+  });
+
+  it('confirms PENDING bookings offline with UTR reference via inline modal on /admin/bookings', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+    const cfg = TestBed.inject(StorefrontConfigService);
+    cfg.applyConfig({ onlinePaymentsEnabled: false, conciergeWhatsappNumber: '919900112233' });
+
+    const fixture = TestBed.createComponent(AdminBookingsPageComponent);
+    fixture.detectChanges();
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/properties?size=100`).flush({
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      size: 100,
+      number: 0,
+    });
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/bookings`).flush([
+      {
+        bookingId: 'b-pend-1',
+        bookingCode: 'HS-WAOFF1',
+        propertyId: 'p-1',
+        propertyName: 'Nanda Skyglass',
+        unitId: 'u-1',
+        unitName: 'Entire Villa',
+        guestName: 'Rohan',
+        guestPhone: '+919800000005',
+        checkIn: '2028-07-10',
+        checkOut: '2028-07-12',
+        status: 'PENDING',
+        source: 'WHATSAPP',
+        holdTtlMinutes: 180,
+        totalPayable: 16200,
+        paymentLinkUrl: null,
+        expiresAt: new Date(Date.now() + 180 * 60_000).toISOString(),
+        createdAt: new Date().toISOString(),
+        offlinePaymentReference: null,
+      },
+    ]);
+
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[data-testid="manual-wa-submit"]')?.textContent?.trim()).toBe('Create WhatsApp Hold');
+    const confirmBtn = el.querySelector('[data-testid="admin-confirm-offline-btn"]') as HTMLButtonElement;
+    expect(confirmBtn).toBeTruthy();
+    confirmBtn.click();
+    fixture.detectChanges();
+
+    const modal = el.querySelector('[data-testid="confirm-offline-modal"]');
+    expect(modal).toBeTruthy();
+    fixture.componentInstance.offlinePaymentRef = 'UPI-UTR-445566';
+    fixture.componentInstance.executeConfirmOffline();
+
+    const req = httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/bookings/HS-WAOFF1/confirm-offline`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ paymentReference: 'UPI-UTR-445566' });
+    req.flush({
+      bookingCode: 'HS-WAOFF1',
+      status: 'CONFIRMED',
+      source: 'WHATSAPP',
+      propertyId: 'p-1',
+      unitId: 'u-1',
+      checkIn: '2028-07-10',
+      checkOut: '2028-07-12',
+      adults: 2,
+      children: 0,
+      totalPayable: 16200,
+      securityDeposit: 5000,
+      razorpayOrderId: null,
+      expiresAt: null,
+      invoiceNumber: 'INV/2028-29/00010',
+    });
+
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/bookings`).flush([
+      {
+        bookingId: 'b-pend-1',
+        bookingCode: 'HS-WAOFF1',
+        propertyId: 'p-1',
+        propertyName: 'Nanda Skyglass',
+        unitId: 'u-1',
+        unitName: 'Entire Villa',
+        guestName: 'Rohan',
+        guestPhone: '+919800000005',
+        checkIn: '2028-07-10',
+        checkOut: '2028-07-12',
+        status: 'CONFIRMED',
+        source: 'WHATSAPP',
+        holdTtlMinutes: 180,
+        totalPayable: 16200,
+        paymentLinkUrl: null,
+        expiresAt: new Date(Date.now() + 180 * 60_000).toISOString(),
+        createdAt: new Date().toISOString(),
+        offlinePaymentReference: 'UPI-UTR-445566',
+      },
+    ]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="confirm-offline-modal"]')).toBeNull();
+    expect(el.textContent).toContain('UPI-UTR-445566');
     httpMock.verify();
   });
 });

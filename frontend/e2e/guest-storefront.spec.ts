@@ -31,6 +31,16 @@ test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Pollin
   test.use({ serviceWorkers: 'block' });
 
   test.beforeEach(async ({ page }) => {
+    await page.route('**/api/v1/public/config', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          onlinePaymentsEnabled: true,
+          conciergeWhatsappNumber: '919800000000',
+        }),
+      });
+    });
     await page.route('**/api/v1/telemetry/web-vitals', async (route) => {
       await route.fulfill({ status: 202 });
     });
@@ -882,5 +892,116 @@ test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Pollin
     await expect(page.getByTestId('shortlist-votes-nanda-skyglass-mukteshwar')).toContainText('0 votes');
     await page.getByTestId('shortlist-vote-btn-nanda-skyglass-mukteshwar').click();
     await expect(page.getByTestId('shortlist-votes-nanda-skyglass-mukteshwar')).toContainText('1 vote');
+  });
+
+  test('switches PDP and Checkout to WhatsApp-only mode when onlinePaymentsEnabled is false', async ({ page }) => {
+    await page.route('**/api/v1/public/config', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          onlinePaymentsEnabled: false,
+          conciergeWhatsappNumber: '919988776655',
+        }),
+      });
+    });
+
+    await page.route(/\/api\/v1\/properties\/nanda-skyglass-mukteshwar(\?.*)?$/, async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          property: {
+            id: 'p-wa',
+            name: 'Nanda Skyglass Chalet',
+            slug: 'nanda-skyglass-mukteshwar',
+            city: 'Mukteshwar',
+            state: 'Uttarakhand',
+            address: 'Sitla',
+            latitude: 29.47,
+            longitude: 79.64,
+            securityDepositDefault: 14000,
+            amenities: ['Snow View'],
+            policies: { altitudeFt: 7200 },
+            heroImageUrl: null,
+            bedroomCount: 3,
+            maxGuests: 9,
+            startingNightlyPrice: 22000,
+            stayTotal: 44000,
+            nights: 2,
+            availableUnitCount: 3,
+            averageRating: 4.9,
+            reviewCount: 2,
+          },
+          units: [
+            {
+              id: 'u-wa-villa',
+              propertyId: 'p-wa',
+              parentUnitId: null,
+              name: 'Entire Chalet',
+              unitType: 'ENTIRE_VILLA',
+              baseGuests: 6,
+              maxGuests: 9,
+              weekdayPrice: 22000,
+              weekendPrice: 25000,
+              extraGuestPrice: 1500,
+              active: true,
+            },
+          ],
+          mealPlans: [],
+          media: [],
+          availableUnitIds: ['u-wa-villa'],
+        }),
+      });
+    });
+    await page.route('**/api/v1/properties/nanda-skyglass-mukteshwar/availability-calendar*', async (route) => {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ days: [] }) });
+    });
+    await page.route('**/api/v1/properties/nanda-skyglass-mukteshwar/reviews', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ summary: null, reviews: [] }),
+      });
+    });
+    await page.route('**/api/v1/bookings/quote', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          unitId: 'u-wa-villa',
+          checkIn: '2028-05-10',
+          checkOut: '2028-05-12',
+          nights: 2,
+          baseTariff: 44000,
+          extraGuestTotal: 0,
+          mealTotal: 0,
+          discountAmount: 0,
+          appliedCouponCode: null,
+          cgstAmount: 3960,
+          sgstAmount: 3960,
+          igstAmount: 0,
+          gstAmount: 7920,
+          securityDeposit: 14000,
+          totalPayable: 65920,
+          unitAvailable: true,
+          available: true,
+          gstSlabPercentage: 18,
+        }),
+      });
+    });
+
+    await page.goto('/villa/nanda-skyglass-mukteshwar');
+    await expect(page.getByTestId('proceed-to-pay-btn')).toHaveCount(0);
+    const primaryWa = page.getByTestId('whatsapp-concierge-btn');
+    await expect(primaryWa).toBeVisible();
+    await expect(primaryWa).toContainText('Book via WhatsApp Concierge');
+    await expect(primaryWa).toHaveAttribute('href', /https:\/\/wa\.me\/919988776655\?/);
+    await expect(page.getByTestId('pdp-whatsapp-only-note')).toBeVisible();
+
+    await page.goto('/checkout/new?slug=nanda-skyglass-mukteshwar&unitId=u-wa-villa&checkIn=2028-05-10&checkOut=2028-05-12&adults=4');
+    await expect(page.getByTestId('checkout-whatsapp-only-notice')).toBeVisible();
+    await expect(page.getByTestId('proceed-to-pay-btn')).toHaveCount(0);
+    await expect(page.getByTestId('checkout-whatsapp-cta')).toHaveAttribute('href', /https:\/\/wa\.me\/919988776655\?/);
   });
 });

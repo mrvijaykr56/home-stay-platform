@@ -36,6 +36,13 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
     const context = await browser.newContext();
     const page = await context.newPage();
     try {
+      await page.route('**/api/v1/public/config', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ onlinePaymentsEnabled: true, conciergeWhatsappNumber: '919800000000' }),
+        });
+      });
       await page.route('**/api/v1/auth/login', async (route) => {
         await route.fulfill({
           status: 200,
@@ -116,6 +123,13 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
     const context = await browser.newContext();
     const page = await context.newPage();
     try {
+      await page.route('**/api/v1/public/config', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ onlinePaymentsEnabled: true, conciergeWhatsappNumber: '919800000000' }),
+        });
+      });
       await page.route('**/api/v1/auth/otp/send', async (route) => {
         await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ttlSeconds":300}' });
       });
@@ -282,6 +296,13 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
     const context = await browser.newContext();
     const page = await context.newPage();
     try {
+      await page.route('**/api/v1/public/config', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ onlinePaymentsEnabled: true, conciergeWhatsappNumber: '919800000000' }),
+        });
+      });
       await page.route('**/api/v1/auth/login', async (route) => {
         await route.fulfill({
           status: 200,
@@ -344,15 +365,38 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
               guestPhone: '+919820012345',
               checkIn: '2028-06-10',
               checkOut: '2028-06-14',
-              status: 'CONFIRMED',
+              status: 'PENDING',
               source: 'WHATSAPP',
               holdTtlMinutes: 180,
               totalPayable: 45200,
               paymentLinkUrl: 'https://rzp.io/i/stub-wa-55555',
               expiresAt: new Date(Date.now() + 180 * 60_000).toISOString(),
               createdAt: new Date().toISOString(),
+              offlinePaymentReference: null,
             },
           ]),
+        });
+      });
+      await page.route('**/api/v1/admin/bookings/*/confirm-offline', async (route) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            bookingCode: 'HS-LONGROW01',
+            status: 'CONFIRMED',
+            source: 'WHATSAPP',
+            propertyId: 'p-1',
+            unitId: 'u-1',
+            checkIn: '2028-06-10',
+            checkOut: '2028-06-14',
+            adults: 2,
+            children: 0,
+            totalPayable: 45200,
+            securityDeposit: 5000,
+            razorpayOrderId: null,
+            expiresAt: null,
+            invoiceNumber: 'INV/2028-29/00001',
+          }),
         });
       });
       await page.route('**/api/v1/admin/bookings/manual', async (route) => {
@@ -413,6 +457,13 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
       await selectDateRangeInCalendar(page, 'manual-wa-dates-btn', '2028-06-10', '2028-06-12');
       await page.getByTestId('manual-wa-submit').click();
       await expect(page.getByTestId('manual-wa-payment-link')).toContainText('https://rzp.io/i/stub-wa-55555');
+
+      await page.getByTestId('admin-confirm-offline-btn').first().click();
+      await expect(page.getByTestId('confirm-offline-modal')).toBeVisible();
+      await page.getByTestId('confirm-offline-ref-input').fill('UPI-UTR-887766');
+      await page.getByTestId('confirm-offline-submit-btn').click();
+      await expect(page.getByTestId('confirm-offline-modal')).toBeHidden();
+      await expect(page.locator('body')).toContainText('confirmed offline (UPI-UTR-887766)');
 
       const bookingsOverflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,

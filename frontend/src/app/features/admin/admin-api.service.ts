@@ -4,10 +4,12 @@ import {
   ActiveToggleRequest,
   AdminBookingSummaryResponse,
   AdminManualBookingRequest,
+  AdminOfflineConfirmRequest,
   AuthStateService,
   BookingCancellationResponse,
   BookingHoldResponse,
   BookingStatus,
+  BookingStatusResponse,
   CouponDto,
   CouponUpsertRequest,
   Gstr8ReportResponse,
@@ -223,6 +225,14 @@ export class AdminApiService {
     return this.http.post<BookingCancellationResponse>(
       `${this.base}/bookings/${encodeURIComponent(bookingCode)}/cancel`,
       {},
+    );
+  }
+
+  confirmOfflinePayment(bookingCode: string, paymentReference: string) {
+    const body: AdminOfflineConfirmRequest = { paymentReference };
+    return this.http.post<BookingStatusResponse>(
+      `${this.base}/bookings/${encodeURIComponent(bookingCode)}/confirm-offline`,
+      body,
     );
   }
 
