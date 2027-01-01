@@ -594,14 +594,25 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       }
       await page.waitForLoadState('networkidle');
 
-      // Test VillaCard slide arrows (hover on desktop), save toggle, share toast + dismiss 'x', footer & header links
+      // Test VillaCard ultra-mini dots, hover video preview, touch swipe, save toggle, share toast + dismiss 'x', footer & header links
       const firstCard = page.getByTestId('villa-card').first();
       await expect(firstCard).toBeVisible();
+      await expect(firstCard.getByTestId('card-mini-dots')).toBeVisible();
       if (!isMobile) {
-        await firstCard.hover();
-        await firstCard.getByRole('button', { name: 'Next photo' }).click();
-        await firstCard.getByRole('button', { name: 'Previous photo' }).click();
+        await firstCard.locator('a').first().hover();
+        await expect(firstCard.locator('video')).toBeVisible();
       }
+      await firstCard.evaluate((card) => {
+        const box = card.querySelector('.aspect-\\[4\\/3\\]');
+        if (!box) return;
+        const start = new Event('touchstart', { bubbles: true }) as unknown as Record<string, unknown>;
+        start['changedTouches'] = [{ clientX: 240 }];
+        box.dispatchEvent(start as unknown as Event);
+        const end = new Event('touchend', { bubbles: true }) as unknown as Record<string, unknown>;
+        end['changedTouches'] = [{ clientX: 120 }];
+        box.dispatchEvent(end as unknown as Event);
+      });
+      await expect(firstCard.getByTestId('card-mini-dots').locator('span').nth(1)).toHaveClass(/w-3/);
       const saveBtn = firstCard.getByTestId('card-save-btn');
       await saveBtn.click();
       await expect(saveBtn).toHaveAttribute('aria-pressed', 'true');

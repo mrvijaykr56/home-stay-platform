@@ -143,64 +143,20 @@ const EXPERIENCE_CHIPS: ExperienceChip[] = [
           Fully serviced Kumaon &amp; Garhwal estates with dedicated caretakers, oak fireplaces, and home-style Pahadi dining. Vetted in person to luxury hospitality standards.
         </p>
 
-        @if (heroSlides().length > 0 && activeHeroSlide(); as slide) {
-          <div class="mt-6 flex flex-wrap items-center justify-center gap-2.5 sm:justify-between">
-            <a
-              [routerLink]="['/villa', slide.slug]"
-              data-testid="hero-featured-link"
-              class="inline-flex max-w-full items-center gap-2 rounded-full border border-white/25 bg-[#1C1917]/65 px-4 py-1.5 text-xs font-medium text-[#FAF8F5] backdrop-blur-md transition hover:bg-[#1C1917]/85"
-            >
-              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-[#F59E0B]"></span>
-              <span class="truncate">{{ slide.name }} · {{ slide.city }}</span>
-              @if (slide.hasPanorama360) {
-                <span class="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold">360°</span>
-              }
-              <span aria-hidden="true">→</span>
-            </a>
-
-            @if (heroSlides().length > 1) {
-              <div class="flex items-center gap-2">
-                <button
-                  type="button"
-                  (click)="prevHeroSlide()"
-                  aria-label="Previous featured estate"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-[#1C1917]/65 text-xs text-white backdrop-blur-md transition hover:bg-white/20"
-                >
-                  ‹
-                </button>
-                <div class="flex items-center gap-1.5">
-                  @for (s of heroSlides(); track s.slug; let idx = $index) {
-                    <button
-                      type="button"
-                      (click)="selectHeroSlide(idx)"
-                      [attr.aria-label]="'Show hero estate ' + (idx + 1)"
-                      data-testid="hero-slide-dot"
-                      class="h-1.5 rounded-full transition-all"
-                      [class.w-5]="heroIndex() === idx"
-                      [class.bg-white]="heroIndex() === idx"
-                      [class.w-1.5]="heroIndex() !== idx"
-                      [class.bg-white/45]="heroIndex() !== idx"
-                    ></button>
-                  }
-                </div>
-                <button
-                  type="button"
-                  (click)="nextHeroSlide()"
-                  aria-label="Next featured estate"
-                  class="inline-flex h-7 w-7 items-center justify-center rounded-full border border-white/25 bg-[#1C1917]/65 text-xs text-white backdrop-blur-md transition hover:bg-white/20"
-                >
-                  ›
-                </button>
-                <button
-                  type="button"
-                  (click)="toggleHeroAutoplay()"
-                  [attr.aria-pressed]="!heroAutoplayPaused()"
-                  data-testid="hero-autoplay-toggle"
-                  class="rounded-full border border-white/25 bg-[#1C1917]/65 px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-white backdrop-blur-md transition hover:bg-white/20"
-                >
-                  {{ heroAutoplayPaused() ? '▶ Play' : '❚❚ Pause' }}
-                </button>
-              </div>
+        @if (heroSlides().length > 1) {
+          <div
+            class="pointer-events-none mt-5 flex items-center justify-center gap-1.5"
+            aria-hidden="true"
+            data-testid="hero-mini-dots"
+          >
+            @for (s of heroSlides(); track s.slug; let idx = $index) {
+              <span
+                class="h-1 rounded-full transition-all duration-300"
+                [class.w-4]="heroIndex() === idx"
+                [class.bg-white/95]="heroIndex() === idx"
+                [class.w-1.5]="heroIndex() !== idx"
+                [class.bg-white/40]="heroIndex() !== idx"
+              ></span>
             }
           </div>
         }
@@ -476,26 +432,6 @@ export class HomePageComponent implements OnInit {
       this.destroyRef.onDestroy(() => clearInterval(timer));
     }
     this.loadFeatured();
-  }
-
-  prevHeroSlide(): void {
-    const len = this.heroSlides().length;
-    if (len <= 1) return;
-    this.heroIndex.update((i) => (i - 1 + len) % len);
-  }
-
-  nextHeroSlide(): void {
-    const len = this.heroSlides().length;
-    if (len <= 1) return;
-    this.heroIndex.update((i) => (i + 1) % len);
-  }
-
-  selectHeroSlide(idx: number): void {
-    this.heroIndex.set(idx);
-  }
-
-  toggleHeroAutoplay(): void {
-    this.heroAutoplayPaused.update((v) => !v);
   }
 
   setExperience(exp: ExperienceFilter): void {

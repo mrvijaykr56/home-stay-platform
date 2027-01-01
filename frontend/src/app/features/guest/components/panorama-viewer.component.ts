@@ -49,43 +49,6 @@ import { normalizeMediaUrl } from '@homestay/shared-models';
         ></canvas>
       }
 
-      <div class="pointer-events-none absolute inset-x-0 top-0 flex flex-wrap items-center justify-between gap-2 bg-gradient-to-b from-[#1C1917]/75 to-transparent p-3 sm:p-4">
-        <div class="inline-flex items-center gap-2 rounded-full border border-white/25 bg-[#1C1917]/70 px-3 py-1 text-[11px] font-semibold backdrop-blur-md">
-          <span class="inline-block h-2 w-2 rounded-full bg-[#F59E0B]"></span>
-          <span>360° Interactive Tour · {{ yawDegrees() }}°</span>
-        </div>
-        <span class="hidden rounded-full border border-white/20 bg-[#1C1917]/65 px-3 py-1 text-[11px] text-white/85 backdrop-blur-md sm:inline-flex">
-          Drag horizontally or use ← / → keys
-        </span>
-      </div>
-
-      <div class="absolute bottom-3 right-3 z-10 flex items-center gap-1.5 sm:bottom-4 sm:right-4">
-        <button
-          type="button"
-          (click)="toggleAutoRotate()"
-          data-testid="pano-autorotate-btn"
-          [attr.aria-pressed]="autoRotate()"
-          class="rounded-full border border-white/30 bg-[#1C1917]/80 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-md transition hover:bg-[#1F3A32]"
-        >
-          {{ autoRotate() ? '❚❚ Auto-Orbit' : '▶ Auto-Orbit' }}
-        </button>
-        <button
-          type="button"
-          (click)="adjustZoom(-0.15)"
-          aria-label="Zoom out 360 view"
-          class="rounded-full border border-white/30 bg-[#1C1917]/80 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-[#1F3A32]"
-        >
-          −
-        </button>
-        <button
-          type="button"
-          (click)="adjustZoom(0.15)"
-          aria-label="Zoom in 360 view"
-          class="rounded-full border border-white/30 bg-[#1C1917]/80 px-2.5 py-1.5 text-xs font-semibold text-white backdrop-blur-md transition hover:bg-[#1F3A32]"
-        >
-          +
-        </button>
-      </div>
     </div>
   `,
 })
@@ -102,7 +65,6 @@ export class PanoramaViewerComponent implements AfterViewInit, OnDestroy {
   readonly autoRotate = signal(true);
   readonly zoom = signal(1.12);
   readonly yawNorm = signal(0);
-  readonly yawDegrees = computed(() => Math.round((((this.yawNorm() % 1) + 1) % 1) * 360));
 
   private imgEl: HTMLImageElement | null = null;
   private rafId: number | null = null;
@@ -144,15 +106,6 @@ export class PanoramaViewerComponent implements AfterViewInit, OnDestroy {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.imgEl = null;
-  }
-
-  toggleAutoRotate(): void {
-    this.autoRotate.update((v) => !v);
-  }
-
-  adjustZoom(delta: number): void {
-    this.zoom.update((z) => Math.min(1.85, Math.max(1.0, Number((z + delta).toFixed(2)))));
-    this.renderFrame();
   }
 
   nudgeYaw(degrees: number): void {

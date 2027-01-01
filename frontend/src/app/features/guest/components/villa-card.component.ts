@@ -74,32 +74,6 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
           ✓ Managed &amp; Verified
         </span>
 
-        @if (safeVideoUrl() || property().hasPanorama360) {
-          <div class="absolute bottom-2.5 left-3 z-10 flex items-center gap-1.5">
-            @if (safeVideoUrl()) {
-              <button
-                type="button"
-                (click)="toggleVideoPreview()"
-                [attr.aria-pressed]="pinnedVideo()"
-                data-testid="card-video-toggle"
-                class="inline-flex items-center gap-1 rounded-full border border-white/30 bg-[#1C1917]/80 px-2.5 py-1 text-[10px] font-semibold text-[#FAF8F5] backdrop-blur-md transition hover:bg-[#1F3A32]"
-              >
-                <span>{{ pinnedVideo() ? '❚❚ Video' : '▶ Video' }}</span>
-              </button>
-            }
-            @if (property().hasPanorama360) {
-              <a
-                [routerLink]="['/villa', property().slug]"
-                [queryParams]="panoramaQueryParams()"
-                data-testid="card-360-link"
-                class="inline-flex items-center gap-1 rounded-full border border-white/30 bg-[#1C1917]/80 px-2.5 py-1 text-[10px] font-semibold text-[#FAF8F5] backdrop-blur-md transition hover:bg-[#9A4E2A]"
-              >
-                <span>360° Tour</span>
-              </a>
-            }
-          </div>
-        }
-
         <div class="absolute right-3 top-3 flex items-center gap-1.5">
           @if (mountain().altitudeFormatted; as alt) {
             <span
@@ -144,30 +118,14 @@ const SAVED_VILLAS_KEY = 'homestay_saved_villas';
         </div>
 
         @if (galleryImages().length > 1) {
-          <button
-            type="button"
-            (click)="prevSlide()"
-            aria-label="Previous photo"
-            class="absolute left-2.5 top-1/2 -translate-y-1/2 rounded-full bg-white/85 p-1.5 text-[#1C1917] opacity-0 shadow-sm transition group-hover:opacity-100"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            (click)="nextSlide()"
-            aria-label="Next photo"
-            class="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full bg-white/85 p-1.5 text-[#1C1917] opacity-0 shadow-sm transition group-hover:opacity-100"
-          >
-            ›
-          </button>
-          <div class="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1">
+          <div class="pointer-events-none absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1" aria-hidden="true" data-testid="card-mini-dots">
             @for (img of galleryImages().slice(0, 5); track img; let idx = $index) {
               <span
-                class="h-1.5 rounded-full transition-all"
+                class="h-1 rounded-full transition-all duration-300"
                 [class.w-3]="slideIndex() === idx"
-                [class.bg-white]="slideIndex() === idx"
-                [class.w-1.5]="slideIndex() !== idx"
-                [class.bg-white/60]="slideIndex() !== idx"
+                [class.bg-white/95]="slideIndex() === idx"
+                [class.w-1]="slideIndex() !== idx"
+                [class.bg-white/45]="slideIndex() !== idx"
               ></span>
             }
           </div>
@@ -246,7 +204,6 @@ export class VillaCardComponent implements AfterViewInit {
   readonly guestCount = input<number>(0);
 
   readonly slideIndex = signal(0);
-  readonly pinnedVideo = signal(false);
   private readonly hoveredCard = signal(false);
   private readonly hoveredVideo = signal(false);
   private readonly visibleOnScreen = signal(false);
@@ -256,8 +213,7 @@ export class VillaCardComponent implements AfterViewInit {
 
   readonly mountain = computed(() => extractMountainMetadata(this.property()));
   readonly safeVideoUrl = computed(() => normalizeMediaUrl(this.property().videoUrl ?? null) || null);
-  readonly videoPreviewActive = computed(() => Boolean(this.safeVideoUrl()) && (this.pinnedVideo() || this.hoveredVideo()));
-  readonly panoramaQueryParams = computed(() => ({ ...this.queryParams(), media: '360' }));
+  readonly videoPreviewActive = computed(() => Boolean(this.safeVideoUrl()) && this.hoveredVideo());
 
   ngAfterViewInit(): void {
     if (!this.isBrowser) return;
@@ -308,15 +264,6 @@ export class VillaCardComponent implements AfterViewInit {
 
   onPhotoLeave(): void {
     this.hoveredVideo.set(false);
-  }
-
-  toggleVideoPreview(): void {
-    this.userInteracted.set(true);
-    const next = !this.pinnedVideo();
-    this.pinnedVideo.set(next);
-    if (!next) {
-      this.hoveredVideo.set(false);
-    }
   }
 
   readonly galleryImages = computed(() => {

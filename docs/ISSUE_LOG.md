@@ -6,7 +6,7 @@
 - **Open P0 (Blocker):** 0
 - **Open P1 (Critical):** 0
 - **Open P2 (Minor):** 0
-- **Verified Fixed:** 85
+- **Verified Fixed:** 86
 - **Escalated (3-Strike Limit):** 0
 
 ---
@@ -934,3 +934,15 @@
 - **Regression Test Added:** Added Byte-Range / MP4 / WebM / 360° unit tests in `CommonStorageAndAuthTest`, `AdminMediaEdgeCasesTest`, `CatalogServicesAndControllersTest`, and `DevVerticalSliceSupportTest`.
 - **Fix Summary:** Added unit tests restoring `95.08%` JaCoCo line coverage and updated the three live E2E `requestfailed` listeners to allow `net::ERR_ABORTED` on `resourceType === 'media'` / `.mp4|.webm` while preserving all `>= 400`, console, hydration, and slow-request assertions.
 - **Re-Test Verification:** Passed on `2027-01-01` (`.\mvnw.cmd clean verify -B` `83/83` unit + `19/19` ITs + `95.08%` JaCoCo; `npm run lint`; `npm test` `9/9 + 44/44`; `ng build` `496.45 kB`; `npx playwright test` `14 passed`; `playwright.live.config.ts` `11 passed, 3 skipped`; `playwright.360.config.ts` `7 passed, 3 skipped`).
+
+### [ISS-086] `VillaDetailPageComponent` `merge(immediate$, debounced$.pipe(debounceTime(250)))` fires stale duplicate quote call after Apply click
+- **Severity:** P1
+- **Module:** frontend-guest
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/features/guest/villa-detail.page.ts`, `frontend/e2e-live/exhaustive-audit.spec.ts`
+- **Repro Command / Steps:** `cd frontend && npx playwright test -c playwright.live.config.ts` (`Phase 3 & 4B` on `desktop-chromium`)
+- **Observed Behavior:** Updating veg/non-veg adult counts and immediately applying coupon `INVALID99` triggered an immediate `400` quote response (`Apply`), followed 250ms later by a duplicate `400` from the still-pending `debouncedQuote$` timer even after error tolerance cleared.
+- **Root Cause:** RxJS `merge(immediateQuote$, debouncedQuote$.pipe(debounceTime(250)))` only cancels in-flight HTTP calls on the outer `switchMap`, without cancelling a timer ticking inside `debouncedQuote$.pipe(debounceTime(250))`.
+- **Regression Test Added:** Verified in live `exhaustive-audit.spec.ts` `Phase 3 & 4B` (desktop + mobile) along with updated ultra-mini-dot `VillaCard` hover/touch assertions.
+- **Fix Summary:** Replaced separate immediate/debounced Subjects in `VillaDetailPageComponent` with unified `detailTrigger$` and `quoteTrigger$` streams using `switchMap((immediate) => (immediate ? of(0) : timer(250)))` so immediate refreshes cancel queued debounce timers cleanly.
+- **Re-Test Verification:** Passed on `2027-01-01` (`npm run lint`, `npm test` `9/9` + `44/44`, `npm run build` `489.61 kB`, `npx playwright test --workers=2` `14 passed`, `playwright.live.config.ts` `11 passed, 3 skipped`, `playwright.360.config.ts` `7 passed, 3 skipped`).
