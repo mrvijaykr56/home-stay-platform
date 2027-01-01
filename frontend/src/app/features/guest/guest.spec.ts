@@ -50,7 +50,11 @@ describe('Guest Storefront Feature', () => {
     const fixture = TestBed.createComponent(GuestShellComponent);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('header')?.textContent).toContain('Haven & Hearth');
+    const headerText = compiled.querySelector('header')?.textContent ?? '';
+    expect(headerText).toContain('Haven & Hearth');
+    expect(headerText).not.toContain('Collections');
+    expect(headerText).not.toContain('The Experience');
+    expect(headerText).not.toContain('List Your Home');
     expect(compiled.querySelector('[data-testid="guest-login-link"]')).toBeTruthy();
     expect(compiled.querySelector('[data-testid="guest-footer-whatsapp"]')?.getAttribute('href')).toContain(
       'https://wa.me/',
@@ -497,6 +501,8 @@ describe('Guest Storefront Feature', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Managed & Verified');
+    expect(el.textContent).not.toContain('Private Pool');
+    expect(el.querySelector('div.mt-3.flex.flex-wrap')).toBeNull();
     expect(el.querySelector('[data-testid="card-altitude-badge"]')?.textContent).toContain('6,850 ft');
     expect(el.querySelector('[data-testid="card-per-guest-split"]')?.textContent).toContain('3,000');
 

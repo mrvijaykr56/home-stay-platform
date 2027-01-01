@@ -712,11 +712,13 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(page.getByRole('link', { name: 'List Your Home (Homeowners)' })).toHaveAttribute('href', /\/partner\/login.*owner/);
       await expect(page.getByRole('link', { name: 'Partner & Estate Portal' })).toHaveAttribute('href', /\/partner\/login/);
       if (!isMobile) {
-        await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Destinations' })).toHaveAttribute('href', '/stays/all');
-        await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Collections' })).toHaveAttribute('href', '/#collections');
-        await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'The Experience' })).toHaveAttribute('href', '/#experience');
-        await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'List Your Home' })).toHaveAttribute('href', /owner/);
-        await expect(page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'WhatsApp Concierge' })).toHaveAttribute('href', /wa\.me/);
+        const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+        await expect(nav.getByRole('link', { name: 'Destinations' })).toHaveCount(0);
+        await expect(nav.getByRole('link', { name: 'Collections' })).toHaveCount(0);
+        await expect(nav.getByRole('link', { name: 'The Experience' })).toHaveCount(0);
+        await expect(nav.getByRole('link', { name: 'List Your Home' })).toHaveCount(0);
+        await expect(nav.getByRole('link', { name: 'WhatsApp Concierge' })).toHaveAttribute('href', /wa\.me/);
+        await expect(firstCard.locator('span.rounded-full', { hasText: /Valley|Conservatory|Stove|Wi-Fi|Pool/i })).toHaveCount(0);
         const hubLink = page.locator('a[href="/stays/nainital"]').first();
         await expect(hubLink).toBeVisible();
         await hubLink.click();

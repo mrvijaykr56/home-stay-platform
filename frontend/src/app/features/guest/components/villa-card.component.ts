@@ -151,7 +151,7 @@ import { GuestShortlistStoreService } from '../guest-shortlist-store.service';
           {{ property().name }}
         </h3>
 
-        <p class="mt-2 text-xs text-[#57534E]">
+        <p class="mb-4 mt-2 text-xs text-[#57534E]">
           @if (mountain().altitudeFormatted; as alt) {
             <span class="font-medium text-[#1C1917]">{{ alt }}</span> ·
           }
@@ -160,14 +160,6 @@ import { GuestShortlistStoreService } from '../guest-shortlist-store.service';
             · <span class="font-medium text-[#1C1917]">{{ highlight }}</span>
           }
         </p>
-
-        <div class="mt-3 flex flex-wrap gap-1.5">
-          @for (tag of property().amenities.slice(0, 3); track tag) {
-            <span class="rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-0.5 text-[11px] font-medium text-[#57534E]">
-              {{ tag }}
-            </span>
-          }
-        </div>
 
         <div class="mt-auto flex flex-wrap items-baseline justify-between gap-2 border-t border-[#E7E0D6] pt-4">
           <div class="tabular-nums">

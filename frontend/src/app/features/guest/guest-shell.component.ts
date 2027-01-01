@@ -60,18 +60,7 @@ const FOOTER_DESTINATIONS: ReadonlyArray<{ slug: string; label: string }> = [
             <span>Haven &amp; Hearth</span>
           </a>
 
-          <nav class="flex items-center gap-2 text-xs font-medium text-[#1C1917] sm:gap-5 sm:text-sm" aria-label="Primary navigation">
-            <a routerLink="/stays/all" class="hidden transition hover:text-[#1F3A32] md:inline">Destinations</a>
-            <a routerLink="/" fragment="collections" class="hidden transition hover:text-[#1F3A32] md:inline">Collections</a>
-            <a routerLink="/" fragment="experience" class="hidden transition hover:text-[#1F3A32] lg:inline">The Experience</a>
-            <a
-              routerLink="/partner/login"
-              [queryParams]="{ returnUrl: '/owner/dashboard' }"
-              class="hidden transition hover:text-[#1F3A32] lg:inline"
-            >
-              List Your Home
-            </a>
-
+          <nav class="flex items-center gap-2 text-xs font-medium text-[#1C1917] sm:gap-3 sm:text-sm" aria-label="Primary navigation">
             <a
               [href]="conciergeUrl"
               target="_blank"

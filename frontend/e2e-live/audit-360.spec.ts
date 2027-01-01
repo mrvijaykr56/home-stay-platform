@@ -110,6 +110,7 @@ interface StrictMonitor {
 function attachStrictMonitor(page: Page, projectName: string): StrictMonitor {
   const errors: string[] = [];
   const startedAt = new WeakMap<object, number>();
+  let isMainNavigating = false;
 
   page.on('console', (msg) => {
     const txt = msg.text();
@@ -122,15 +123,26 @@ function attachStrictMonitor(page: Page, projectName: string): StrictMonitor {
   page.on('pageerror', (err) => {
     errors.push(`[${projectName}] pageerror: ${err.message}`);
   });
+  page.on('domcontentloaded', () => {
+    isMainNavigating = false;
+  });
   page.on('request', (req) => {
     startedAt.set(req, Date.now());
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+      isMainNavigating = true;
+    }
   });
   page.on('requestfailed', (req) => {
     const reason = req.failure()?.errorText ?? 'unknown';
     const isMediaStreamAbort = req.resourceType() === 'media' || /\.(mp4|webm)(\?|$)/i.test(req.url());
+    const isNavigatingMediaAssetAbort =
+      isMainNavigating &&
+      req.resourceType() === 'image' &&
+      req.url().includes('/media/properties/');
     const isBenignAbort =
       (reason === 'net::ERR_ABORTED' || /cancelled|aborted/i.test(reason)) &&
       (isMediaStreamAbort ||
+        isNavigatingMediaAssetAbort ||
         req.url().includes('/api/v1/properties') ||
         req.url().includes('/api/v1/bookings/quote') ||
         req.url().includes('/api/v1/owner/calendar') ||
