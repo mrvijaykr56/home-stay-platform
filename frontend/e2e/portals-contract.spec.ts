@@ -1,4 +1,33 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+async function selectDateRangeInCalendar(
+  page: Page,
+  triggerTestId: string,
+  checkInIso: string,
+  checkOutIso: string,
+): Promise<void> {
+  await page.getByTestId(triggerTestId).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeVisible();
+  const [yyyy, mm] = checkInIso.split('-');
+  await page.getByTestId('calendar-month-select').click();
+  await page
+    .getByTestId('calendar-month-select-listbox')
+    .getByRole('option', { name: `${SHORT_MONTHS[Number(mm) - 1]} ${yyyy}` })
+    .click();
+  await page.getByTestId(`cal-day-${checkInIso}`).click();
+  if (!(await page.getByTestId(`cal-day-${checkOutIso}`).isVisible().catch(() => false))) {
+    const [endY, endM] = checkOutIso.split('-');
+    await page.getByTestId('calendar-month-select').click();
+    await page
+      .getByTestId('calendar-month-select-listbox')
+      .getByRole('option', { name: `${SHORT_MONTHS[Number(endM) - 1]} ${endY}` })
+      .click();
+  }
+  await page.getByTestId(`cal-day-${checkOutIso}`).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeHidden();
+}
 
 test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', () => {
   test.use({ serviceWorkers: 'block' });
@@ -72,8 +101,7 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
 
       await page.getByRole('link', { name: 'Calendar & Blocks' }).click();
       await expect(page).toHaveURL(/\/owner\/calendar/);
-      await page.getByTestId('owner-block-start').fill('2028-05-20');
-      await page.getByTestId('owner-block-end').fill('2028-05-22');
+      await selectDateRangeInCalendar(page, 'owner-block-dates-btn', '2028-05-20', '2028-05-22');
       await page.getByTestId('owner-block-reason').fill('Family trip');
       await page.getByTestId('owner-block-submit').click();
       await expect(page.locator('body')).toContainText('Personal stay dates blocked');
@@ -382,8 +410,7 @@ test.describe('Unified Single-Port Portals: Owner, Caretaker PWA & Admin E2E', (
       await page.getByRole('link', { name: 'Bookings & WhatsApp' }).click();
       await expect(page).toHaveURL(/\/admin\/bookings/);
 
-      await page.getByTestId('manual-wa-checkin').fill('2028-06-10');
-      await page.getByTestId('manual-wa-checkout').fill('2028-06-12');
+      await selectDateRangeInCalendar(page, 'manual-wa-dates-btn', '2028-06-10', '2028-06-12');
       await page.getByTestId('manual-wa-submit').click();
       await expect(page.getByTestId('manual-wa-payment-link')).toContainText('https://rzp.io/i/stub-wa-55555');
 

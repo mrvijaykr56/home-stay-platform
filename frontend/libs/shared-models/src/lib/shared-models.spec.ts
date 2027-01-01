@@ -19,6 +19,7 @@ import {
   formatInr,
   formatLocalDate,
   formatLocalMonth,
+  formatStayDateLabel,
   normalizeMediaUrl,
   parseLocalDate,
   roundInr,
@@ -337,6 +338,8 @@ describe('AuthStateService, formatters & ProblemDetail', () => {
     httpMock.expectNone('http://localhost:8080/api/v1/auth/refresh');
     expect(inflightErrStatus).toBe(401);
     expect(router.url).not.toContain('/login');
+    expect(formatStayDateLabel('2027-01-14')).toBe('14 Jan 2027');
+    expect(formatStayDateLabel('')).toBe('Add date');
     httpMock.verify();
   });
 });

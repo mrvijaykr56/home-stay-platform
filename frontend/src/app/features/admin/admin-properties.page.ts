@@ -16,12 +16,17 @@ import {
   UnitDto,
   UnitType,
   addDaysLocal,
+  formatStayDateLabel,
   normalizeMediaUrl,
   parseProblemError,
   todayLocalIso,
 } from '@homestay/shared-models';
 import { Observable } from 'rxjs';
 import { AdminApiService } from './admin-api.service';
+import { GuestAvailabilityCalendarComponent } from '../guest/components/guest-availability-calendar.component';
+import { GuestNumberStepperComponent } from '../guest/components/guest-number-stepper.component';
+import { LuxuryFileDropzoneComponent } from '../../shared/ui/luxury-file-dropzone.component';
+import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxury-select.component';
 
 @Component({
   selector: 'app-admin-properties',
@@ -32,6 +37,10 @@ import { AdminApiService } from './admin-api.service';
     MatCheckboxModule,
     MatTabsModule,
     InrCurrencyPipe,
+    LuxurySelectComponent,
+    LuxuryFileDropzoneComponent,
+    GuestAvailabilityCalendarComponent,
+    GuestNumberStepperComponent,
   ],
   template: `
     <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
@@ -180,20 +189,30 @@ import { AdminApiService } from './admin-api.service';
                 <form (ngSubmit)="saveUnit()" class="mt-4 grid gap-3">
                   <div>
                     <label for="unit-type-select" class="luxury-label">Unit Type</label>
-                    <select id="unit-type-select" name="unitType" [(ngModel)]="unitForm.unitType" class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm">
-                      <option value="ENTIRE_VILLA">ENTIRE_VILLA</option>
-                      <option value="ROOM">ROOM</option>
-                    </select>
+                    <div class="mt-1">
+                      <app-luxury-select
+                        [(value)]="unitForm.unitType"
+                        [options]="unitTypeOptions"
+                        ariaLabel="Unit Type"
+                        inputId="unit-type-select"
+                        triggerTestId="unit-type-select"
+                        variant="white"
+                      />
+                    </div>
                   </div>
                   @if (unitForm.unitType === 'ROOM') {
                     <div>
                       <label for="unit-parent-select" class="luxury-label">Parent Entire Villa</label>
-                      <select id="unit-parent-select" name="parentUnitId" [(ngModel)]="unitForm.parentUnitId" class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm">
-                        <option value="">None (Standalone Room)</option>
-                        @for (ev of entireVillaUnits(); track ev.id) {
-                          <option [value]="ev.id">{{ ev.name }}</option>
-                        }
-                      </select>
+                      <div class="mt-1">
+                        <app-luxury-select
+                          [(value)]="unitForm.parentUnitId"
+                          [options]="parentUnitOptions()"
+                          ariaLabel="Parent Entire Villa"
+                          inputId="unit-parent-select"
+                          triggerTestId="unit-parent-select"
+                          variant="white"
+                        />
+                      </div>
                     </div>
                   }
                   <div>
@@ -201,14 +220,24 @@ import { AdminApiService } from './admin-api.service';
                     <input id="unit-name-input" name="unitName" [(ngModel)]="unitForm.name" required class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
                   </div>
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label for="unit-base-guests" class="luxury-label">Base Guests</label>
-                      <input id="unit-base-guests" type="number" name="baseGuests" [(ngModel)]="unitForm.baseGuests" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
-                    </div>
-                    <div>
-                      <label for="unit-max-guests" class="luxury-label">Max Guests</label>
-                      <input id="unit-max-guests" type="number" name="maxGuests" [(ngModel)]="unitForm.maxGuests" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
-                    </div>
+                    <app-guest-number-stepper
+                      [(value)]="unitForm.baseGuests"
+                      [min]="1"
+                      [max]="24"
+                      label="Base Guests"
+                      ariaLabel="Base Guests"
+                      inputId="unit-base-guests"
+                      name="baseGuests"
+                    />
+                    <app-guest-number-stepper
+                      [(value)]="unitForm.maxGuests"
+                      [min]="1"
+                      [max]="30"
+                      label="Max Guests"
+                      ariaLabel="Max Guests"
+                      inputId="unit-max-guests"
+                      name="maxGuests"
+                    />
                   </div>
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     <div>
@@ -301,28 +330,29 @@ import { AdminApiService } from './admin-api.service';
                 </div>
 
                 <div class="mt-6 border-t border-[#E7E0D6] pt-5">
-                  <div class="rounded-xl border border-dashed border-[#D6CDC0] bg-[#FAF8F5] p-3.5">
-                    <h3 class="eyebrow-luxury text-[#9A4E2A]">Upload Public R2 Media (Photo, 360°, Video)</h3>
-                    <input
-                      type="file"
+                  <div class="space-y-3">
+                    <app-luxury-file-dropzone
+                      inputId="media-file-input"
+                      label="Upload Public R2 Media (Photo, 360°, Video)"
                       accept="image/jpeg,image/png,image/webp,image/avif,video/mp4,video/webm"
-                      (change)="onFileSelected($event)"
-                      class="mt-2 block w-full text-xs text-[#57534E]"
-                      data-testid="media-file-input"
+                      hint="Drag & drop image, 360° equirectangular panorama, or MP4/WebM tour."
+                      browseLabel="Choose Media"
+                      inputTestId="media-file-input"
+                      [selectedFile]="selectedFile()"
+                      (fileSelected)="selectedFile.set($event)"
                     />
-                    <div class="mt-3 flex flex-wrap items-center gap-2">
-                      <select
-                        [(ngModel)]="mediaType"
-                        name="mediaType"
-                        (ngModelChange)="onMediaTypeChange($event)"
-                        aria-label="Media type"
-                        class="luxury-input bg-white px-2.5 py-1.5 text-xs"
-                        data-testid="media-type-select"
-                      >
-                        <option value="IMAGE">Gallery Photo</option>
-                        <option value="PANORAMA_360">360° Panorama</option>
-                        <option value="VIDEO">Property Video Tour</option>
-                      </select>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <div class="w-44">
+                        <app-luxury-select
+                          [value]="mediaType"
+                          (valueChange)="mediaType = $event; onMediaTypeChange($event)"
+                          [options]="mediaTypeOptions"
+                          ariaLabel="Media type"
+                          triggerTestId="media-type-select"
+                          size="sm"
+                          variant="white"
+                        />
+                      </div>
                       <input
                         type="text"
                         placeholder="Caption"
@@ -330,15 +360,20 @@ import { AdminApiService } from './admin-api.service';
                         name="mediaCaption"
                         class="luxury-input flex-1 bg-white px-3 py-1.5 text-sm"
                       />
-                      <label class="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[#1C1917]">
+                      <label class="relative inline-flex cursor-pointer items-center gap-2 text-xs text-[#1C1917]">
                         <input
                           type="checkbox"
                           [(ngModel)]="mediaHero"
                           name="mediaHero"
                           [disabled]="mediaType !== 'IMAGE'"
-                          class="h-4 w-4 accent-[#1F3A32]"
+                          class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
                         />
-                        Hero
+                        <span class="pointer-events-none flex h-4 w-4 shrink-0 items-center justify-center rounded border border-[#D6CDC0] bg-white transition peer-focus-visible:ring-2 peer-focus-visible:ring-[#1F3A32] peer-checked:border-[#1F3A32] peer-checked:bg-[#1F3A32] peer-disabled:opacity-45 peer-checked:[&_svg]:opacity-100">
+                          <svg class="h-3 w-3 text-[#FAF8F5] opacity-0 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                          </svg>
+                        </span>
+                        <span class="pointer-events-none">Hero</span>
                       </label>
                       <button
                         mat-stroked-button
@@ -403,25 +438,48 @@ import { AdminApiService } from './admin-api.service';
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div>
                       <label for="coupon-discount-type" class="luxury-label">Discount Type</label>
-                      <select id="coupon-discount-type" name="discountType" [(ngModel)]="couponForm.discountType" class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm">
-                        <option value="PERCENTAGE">PERCENTAGE</option>
-                        <option value="FLAT">FLAT</option>
-                      </select>
+                      <div class="mt-1">
+                        <app-luxury-select
+                          [(value)]="couponForm.discountType"
+                          [options]="discountTypeOptions"
+                          ariaLabel="Discount Type"
+                          inputId="coupon-discount-type"
+                          triggerTestId="coupon-discount-type"
+                          variant="white"
+                        />
+                      </div>
                     </div>
                     <div>
                       <label for="coupon-discount-value" class="luxury-label">Value</label>
                       <input id="coupon-discount-value" type="number" name="discountValue" [(ngModel)]="couponForm.discountValue" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
                     </div>
                   </div>
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div>
-                      <label for="coupon-valid-from" class="luxury-label">Valid From</label>
-                      <input id="coupon-valid-from" type="date" name="couponValidFrom" [(ngModel)]="couponForm.validFromDate" required class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
-                    </div>
-                    <div>
-                      <label for="coupon-valid-until" class="luxury-label">Valid Until</label>
-                      <input id="coupon-valid-until" type="date" name="couponValidUntil" [(ngModel)]="couponForm.validUntilDate" required class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
-                    </div>
+                  <div>
+                    <span class="luxury-label">Validity Window (From → Until)</span>
+                    <button
+                      type="button"
+                      (click)="couponCalendarOpen.set(true)"
+                      data-testid="coupon-dates-btn"
+                      class="mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2 text-left transition hover:border-[#1F3A32]"
+                    >
+                      <div class="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                        <div class="min-w-0">
+                          <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">Valid From</span>
+                          <span data-testid="coupon-from-display" class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]">
+                            {{ formatDateLabel(couponForm.validFromDate) }}
+                          </span>
+                        </div>
+                        <div class="min-w-0 border-l border-[#E7E0D6] pl-2">
+                          <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">Valid Until</span>
+                          <span data-testid="coupon-until-display" class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]">
+                            {{ formatDateLabel(couponForm.validUntilDate) }}
+                          </span>
+                        </div>
+                      </div>
+                      <svg class="h-4 w-4 shrink-0 text-[#1F3A32]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                      </svg>
+                    </button>
                   </div>
                   <button mat-flat-button color="primary" type="submit" [disabled]="saving()" class="!rounded-full">
                     {{ editingCouponId() ? 'Update Coupon' : 'Save Coupon' }}
@@ -453,6 +511,14 @@ import { AdminApiService } from './admin-api.service';
         </mat-tab-group>
       }
     </div>
+
+    <app-guest-availability-calendar
+      [(open)]="couponCalendarOpen"
+      [(checkIn)]="couponForm.validFromDate"
+      [(checkOut)]="couponForm.validUntilDate"
+      [allowPast]="true"
+      [maxMonthsAhead]="60"
+    />
   `,
 })
 export class AdminPropertiesPageComponent implements OnInit {
@@ -499,7 +565,29 @@ export class AdminPropertiesPageComponent implements OnInit {
   mediaType: PropertyMediaType = 'IMAGE';
   mediaCaption = '';
   mediaHero = false;
+  readonly couponCalendarOpen = signal(false);
   readonly activeTabIndex = signal(0);
+  readonly unitTypeOptions: LuxurySelectOption<UnitType>[] = [
+    { value: 'ENTIRE_VILLA', label: 'ENTIRE_VILLA' },
+    { value: 'ROOM', label: 'ROOM' },
+  ];
+  readonly parentUnitOptions = computed<LuxurySelectOption<string>[]>(() => [
+    { value: '', label: 'None (Standalone Room)' },
+    ...this.entireVillaUnits().map((ev) => ({ value: ev.id, label: ev.name })),
+  ]);
+  readonly mediaTypeOptions: LuxurySelectOption<PropertyMediaType>[] = [
+    { value: 'IMAGE', label: 'Gallery Photo' },
+    { value: 'PANORAMA_360', label: '360° Panorama' },
+    { value: 'VIDEO', label: 'Property Video Tour' },
+  ];
+  readonly discountTypeOptions: LuxurySelectOption<DiscountType>[] = [
+    { value: 'PERCENTAGE', label: 'PERCENTAGE' },
+    { value: 'FLAT', label: 'FLAT' },
+  ];
+
+  formatDateLabel(iso: string): string {
+    return formatStayDateLabel(iso, 'Select date');
+  }
   private initialLoadDone = false;
 
   propForm = {

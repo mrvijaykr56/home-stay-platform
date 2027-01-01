@@ -3,9 +3,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute } from '@angular/router';
 import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
 import {
@@ -13,13 +10,24 @@ import {
   ToastService,
   addDaysLocal,
   currentMonthLocalIso,
+  formatStayDateLabel,
   parseProblemError,
 } from '@homestay/shared-models';
 import { OwnerApiService } from './owner-api.service';
+import { GuestAvailabilityCalendarComponent } from '../guest/components/guest-availability-calendar.component';
+import { LuxuryMonthPickerComponent } from '../../shared/ui/luxury-month-picker.component';
+import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxury-select.component';
 
 @Component({
   selector: 'app-owner-calendar',
-  imports: [FormsModule, MatCardModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [
+    FormsModule,
+    MatCardModule,
+    MatButtonModule,
+    LuxurySelectComponent,
+    LuxuryMonthPickerComponent,
+    GuestAvailabilityCalendarComponent,
+  ],
   template: `
     <div class="mx-auto max-w-6xl p-4 sm:p-6 lg:py-8">
 
@@ -30,32 +38,32 @@ import { OwnerApiService } from './owner-api.service';
           <p class="mt-1 text-sm text-[#57534E]">Click two dates below or use the drawer to block personal stays across leaf rooms.</p>
         </div>
 
-        <div class="flex flex-wrap gap-3">
-          <div>
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="min-w-52">
             <label for="cal-prop-select" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Property</label>
-            <select
-              id="cal-prop-select"
-              [ngModel]="selectedPropertyId"
-              (ngModelChange)="onPropertyChange($event)"
-              name="calPropertyId"
-              class="luxury-input mt-1 bg-white px-3 py-2 text-sm"
-            >
-              @for (p of properties(); track p.id) {
-                <option [value]="p.id">{{ p.name }}</option>
-              }
-            </select>
+            <div class="mt-1">
+              <app-luxury-select
+                [value]="selectedPropertyId"
+                (valueChange)="onPropertyChange($event)"
+                [options]="propertyOptions()"
+                ariaLabel="Property"
+                inputId="cal-prop-select"
+                triggerTestId="cal-prop-select"
+                variant="white"
+              />
+            </div>
           </div>
           <div>
-            <label for="cal-month-input" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Month</label>
-            <input
-              id="cal-month-input"
-              type="month"
-              [ngModel]="selectedMonth"
-              (ngModelChange)="onMonthChange($event)"
-              (change)="onMonthChange($any($event.target).value)"
-              name="calMonth"
-              class="luxury-input tabular-nums mt-1 bg-white px-3 py-2 text-sm"
-            />
+            <span class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Month</span>
+            <div class="mt-1">
+              <app-luxury-month-picker
+                [value]="selectedMonth"
+                (valueChange)="onMonthChange($event)"
+                ariaLabel="Calendar Month"
+                inputId="cal-month-input"
+                testId="cal-month-input"
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -162,42 +170,48 @@ import { OwnerApiService } from './owner-api.service';
             <form (ngSubmit)="submitBlock()" class="mt-4 space-y-3">
               <div>
                 <label for="owner-block-unit" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Unit</label>
-                <select
-                  id="owner-block-unit"
-                  [(ngModel)]="blockForm.unitId"
-                  name="unitId"
-                  required
-                  data-testid="owner-block-unit"
-                  class="luxury-input mt-1 w-full px-3 py-2 text-sm"
+                <div class="mt-1">
+                  <app-luxury-select
+                    [(value)]="blockForm.unitId"
+                    [options]="unitOptions()"
+                    ariaLabel="Unit to block"
+                    inputId="owner-block-unit"
+                    triggerTestId="owner-block-unit"
+                  />
+                </div>
+              </div>
+              <div>
+                <span class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Block Dates (Start → End)</span>
+                <button
+                  type="button"
+                  (click)="blockCalendarOpen.set(true)"
+                  data-testid="owner-block-dates-btn"
+                  class="mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2.5 text-left transition hover:border-[#1F3A32]"
                 >
-                  @for (u of cal.units; track u.id) {
-                    <option [value]="u.id">{{ u.name }} ({{ u.unitType }})</option>
-                  }
-                </select>
-              </div>
-              <div>
-                <label for="owner-block-start" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Start Date</label>
-                <input
-                  id="owner-block-start"
-                  type="date"
-                  [(ngModel)]="blockForm.startDate"
-                  name="startDate"
-                  required
-                  data-testid="owner-block-start"
-                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label for="owner-block-end" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">End Date (Checkout)</label>
-                <input
-                  id="owner-block-end"
-                  type="date"
-                  [(ngModel)]="blockForm.endDate"
-                  name="endDate"
-                  required
-                  data-testid="owner-block-end"
-                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
-                />
+                  <div class="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                    <div class="min-w-0">
+                      <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">Start</span>
+                      <span
+                        data-testid="owner-block-start-display"
+                        class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]"
+                      >
+                        {{ formatDateLabel(blockForm.startDate) }}
+                      </span>
+                    </div>
+                    <div class="min-w-0 border-l border-[#E7E0D6] pl-2">
+                      <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">Checkout</span>
+                      <span
+                        data-testid="owner-block-end-display"
+                        class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]"
+                      >
+                        {{ formatDateLabel(blockForm.endDate) }}
+                      </span>
+                    </div>
+                  </div>
+                  <svg class="h-4 w-4 shrink-0 text-[#1F3A32]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                  </svg>
+                </button>
               </div>
               <div>
                 <label for="owner-block-reason" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Reason</label>
@@ -226,6 +240,13 @@ import { OwnerApiService } from './owner-api.service';
         </div>
       }
     </div>
+
+    <app-guest-availability-calendar
+      [(open)]="blockCalendarOpen"
+      [(checkIn)]="blockForm.startDate"
+      [(checkOut)]="blockForm.endDate"
+      [maxMonthsAhead]="60"
+    />
   `,
 })
 export class OwnerCalendarPageComponent implements OnInit {
@@ -240,9 +261,24 @@ export class OwnerCalendarPageComponent implements OnInit {
   readonly calendar = signal<OwnerCalendarResponse | null>(null);
   readonly loading = signal(true);
   readonly saving = signal(false);
+  readonly blockCalendarOpen = signal(false);
   readonly feedbackMsg = signal<string | null>(null);
   readonly errorMsg = signal<string | null>(null);
+  readonly propertyOptions = computed<LuxurySelectOption<string>[]>(() =>
+    this.properties().map((p) => ({ value: p.id, label: p.name })),
+  );
+  readonly unitOptions = computed<LuxurySelectOption<string>[]>(() =>
+    (this.calendar()?.units ?? []).map((u) => ({
+      value: u.id,
+      label: u.name,
+      hint: u.unitType,
+    })),
+  );
   private rangeAnchorDate = '';
+
+  formatDateLabel(iso: string): string {
+    return formatStayDateLabel(iso, 'Select date');
+  }
 
   selectedPropertyId = '';
   selectedMonth = currentMonthLocalIso();

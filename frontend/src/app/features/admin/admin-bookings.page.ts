@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -11,14 +11,26 @@ import {
   PropertyDto,
   ToastService,
   UnitDto,
+  formatStayDateLabel,
   parseProblemError,
   todayLocalIso,
 } from '@homestay/shared-models';
 import { AdminApiService } from './admin-api.service';
+import { GuestAvailabilityCalendarComponent } from '../guest/components/guest-availability-calendar.component';
+import { GuestNumberStepperComponent } from '../guest/components/guest-number-stepper.component';
+import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxury-select.component';
 
 @Component({
   selector: 'app-admin-bookings',
-  imports: [FormsModule, MatCardModule, MatButtonModule, InrCurrencyPipe],
+  imports: [
+    FormsModule,
+    MatCardModule,
+    MatButtonModule,
+    InrCurrencyPipe,
+    LuxurySelectComponent,
+    GuestAvailabilityCalendarComponent,
+    GuestNumberStepperComponent,
+  ],
   template: `
     <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
       <div class="border-b border-[#E7E0D6] pb-5">
@@ -78,33 +90,28 @@ import { AdminApiService } from './admin-api.service';
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 class="font-display text-2xl font-semibold text-[#1C1917]">Unified Reservations ({{ bookings().length }})</h2>
             <div class="flex flex-wrap items-center gap-2 text-xs">
-              <select
-                [(ngModel)]="filterPropertyId"
-                (ngModelChange)="loadBookings()"
-                aria-label="Filter by property"
-                data-testid="bookings-filter-property"
-                class="luxury-input bg-white px-3 py-1.5"
-              >
-                <option value="">All Properties</option>
-                @for (p of properties(); track p.id) {
-                  <option [value]="p.id">{{ p.name }}</option>
-                }
-              </select>
-              <select
-                [(ngModel)]="filterStatus"
-                (ngModelChange)="loadBookings()"
-                aria-label="Filter by status"
-                data-testid="bookings-filter-status"
-                class="luxury-input bg-white px-3 py-1.5"
-              >
-                <option value="">All Statuses</option>
-                <option value="PENDING">PENDING</option>
-                <option value="CONFIRMED">CONFIRMED</option>
-                <option value="CHECKED_IN">CHECKED_IN</option>
-                <option value="COMPLETED">COMPLETED</option>
-                <option value="CANCELLED">CANCELLED</option>
-                <option value="EXPIRED">EXPIRED</option>
-              </select>
+              <div class="w-44">
+                <app-luxury-select
+                  [value]="filterPropertyId"
+                  (valueChange)="filterPropertyId = $event; loadBookings()"
+                  [options]="filterPropertyOptions()"
+                  ariaLabel="Filter by property"
+                  triggerTestId="bookings-filter-property"
+                  size="sm"
+                  variant="white"
+                />
+              </div>
+              <div class="w-36">
+                <app-luxury-select
+                  [value]="filterStatus"
+                  (valueChange)="filterStatus = $event; loadBookings()"
+                  [options]="filterStatusOptions"
+                  ariaLabel="Filter by status"
+                  triggerTestId="bookings-filter-status"
+                  size="sm"
+                  variant="white"
+                />
+              </div>
               <button mat-stroked-button type="button" (click)="loadBookings()" class="!rounded-full">Refresh</button>
             </div>
           </div>
@@ -218,31 +225,28 @@ import { AdminApiService } from './admin-api.service';
             <form (ngSubmit)="createManual()" class="mt-4 space-y-3 text-xs">
               <div>
                 <label for="wa-prop" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Property</label>
-                <select
-                  id="wa-prop"
-                  [(ngModel)]="selectedPropertyId"
-                  (ngModelChange)="onPropertySelected()"
-                  name="selectedPropertyId"
-                  class="luxury-input mt-1 w-full px-3 py-2 text-sm"
-                >
-                  @for (p of properties(); track p.id) {
-                    <option [value]="p.id">{{ p.name }} ({{ p.city }})</option>
-                  }
-                </select>
+                <div class="mt-1">
+                  <app-luxury-select
+                    [value]="selectedPropertyId"
+                    (valueChange)="selectedPropertyId = $event; onPropertySelected()"
+                    [options]="propertyOptions()"
+                    ariaLabel="Property for manual booking"
+                    inputId="wa-prop"
+                    triggerTestId="manual-wa-prop"
+                  />
+                </div>
               </div>
               <div>
                 <label for="wa-unit" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Unit</label>
-                <select
-                  id="wa-unit"
-                  [(ngModel)]="waForm.unitId"
-                  name="unitId"
-                  data-testid="manual-wa-unit"
-                  class="luxury-input mt-1 w-full px-3 py-2 text-sm"
-                >
-                  @for (u of units(); track u.id) {
-                    <option [value]="u.id">{{ u.name }} ({{ u.unitType }})</option>
-                  }
-                </select>
+                <div class="mt-1">
+                  <app-luxury-select
+                    [(value)]="waForm.unitId"
+                    [options]="unitOptions()"
+                    ariaLabel="Unit for manual booking"
+                    inputId="wa-unit"
+                    triggerTestId="manual-wa-unit"
+                  />
+                </div>
               </div>
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div>
@@ -254,24 +258,46 @@ import { AdminApiService } from './admin-api.service';
                   <input id="wa-name" type="text" [(ngModel)]="waForm.guestName" name="guestName" class="luxury-input mt-1 w-full px-3 py-2 text-sm" />
                 </div>
               </div>
-              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <div>
-                  <label for="wa-checkin" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Check-In</label>
-                  <input id="wa-checkin" type="date" [min]="minDate" [(ngModel)]="waForm.checkIn" name="checkIn" required data-testid="manual-wa-checkin" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label for="wa-checkout" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Check-Out</label>
-                  <input id="wa-checkout" type="date" [min]="waForm.checkIn || minDate" [(ngModel)]="waForm.checkOut" name="checkOut" required data-testid="manual-wa-checkout" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
-                </div>
+              <div>
+                <span class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Stay Dates (Check-in → Check-out)</span>
+                <button
+                  type="button"
+                  (click)="waCalendarOpen.set(true)"
+                  data-testid="manual-wa-dates-btn"
+                  class="mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2 text-left transition hover:border-[#1F3A32]"
+                >
+                  <div class="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                    <div class="min-w-0">
+                      <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">Check-In</span>
+                      <span data-testid="manual-wa-checkin-display" class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]">
+                        {{ formatDateLabel(waForm.checkIn) }}
+                      </span>
+                    </div>
+                    <div class="min-w-0 border-l border-[#E7E0D6] pl-2">
+                      <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">Check-Out</span>
+                      <span data-testid="manual-wa-checkout-display" class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]">
+                        {{ formatDateLabel(waForm.checkOut) }}
+                      </span>
+                    </div>
+                  </div>
+                  <svg class="h-4 w-4 shrink-0 text-[#1F3A32]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                  </svg>
+                </button>
               </div>
               <div class="grid grid-cols-2 gap-2">
-                <div>
-                  <label for="wa-adults" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Adults</label>
-                  <input id="wa-adults" type="number" min="1" [(ngModel)]="waForm.adults" name="adults" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
-                </div>
+                <app-guest-number-stepper
+                  [(value)]="waForm.adults"
+                  [min]="1"
+                  [max]="20"
+                  label="Adults"
+                  ariaLabel="Adults"
+                  inputId="wa-adults"
+                  name="adults"
+                />
                 <div>
                   <label for="wa-ttl" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Hold TTL (60–360m)</label>
-                  <input id="wa-ttl" type="number" min="60" max="360" [(ngModel)]="waForm.holdTtlMinutes" name="holdTtlMinutes" data-testid="manual-wa-ttl" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+                  <input id="wa-ttl" type="number" min="60" max="360" [(ngModel)]="waForm.holdTtlMinutes" name="holdTtlMinutes" data-testid="manual-wa-ttl" class="luxury-input tabular-nums mt-1 w-full px-3 py-1.5 text-sm" />
                 </div>
               </div>
 
@@ -279,13 +305,20 @@ import { AdminApiService } from './admin-api.service';
                 mat-flat-button
                 color="primary"
                 type="submit"
-                [disabled]="busy() || !waForm.unitId"
+                [disabled]="busy() || !waForm.unitId || !waForm.checkIn || !waForm.checkOut"
                 data-testid="manual-wa-submit"
                 class="w-full !rounded-full"
               >
                 {{ busy() ? 'Creating Hold...' : 'Create WhatsApp Hold & Payment Link' }}
               </button>
             </form>
+
+            <app-guest-availability-calendar
+              [(open)]="waCalendarOpen"
+              [(checkIn)]="waForm.checkIn"
+              [(checkOut)]="waForm.checkOut"
+              [maxMonthsAhead]="60"
+            />
 
             @if (createdHold(); as ch) {
               <div class="mt-4 rounded-xl border border-[#166534]/25 bg-emerald-50/80 p-3.5 text-xs" data-testid="manual-wa-payment-link">
@@ -366,9 +399,34 @@ export class AdminBookingsPageComponent implements OnInit {
   readonly createdHold = signal<BookingHoldResponse | null>(null);
   readonly loadingBookings = signal(true);
   readonly busy = signal(false);
+  readonly waCalendarOpen = signal(false);
   readonly confirmCancelCode = signal<string | null>(null);
   readonly feedback = signal<string | null>(null);
   readonly errorMsg = signal<string | null>(null);
+
+  readonly filterPropertyOptions = computed<LuxurySelectOption<string>[]>(() => [
+    { value: '', label: 'All Properties' },
+    ...this.properties().map((p) => ({ value: p.id, label: p.name })),
+  ]);
+  readonly filterStatusOptions: LuxurySelectOption<BookingStatus | ''>[] = [
+    { value: '', label: 'All Statuses' },
+    { value: 'PENDING', label: 'PENDING' },
+    { value: 'CONFIRMED', label: 'CONFIRMED' },
+    { value: 'CHECKED_IN', label: 'CHECKED_IN' },
+    { value: 'COMPLETED', label: 'COMPLETED' },
+    { value: 'CANCELLED', label: 'CANCELLED' },
+    { value: 'EXPIRED', label: 'EXPIRED' },
+  ];
+  readonly propertyOptions = computed<LuxurySelectOption<string>[]>(() =>
+    this.properties().map((p) => ({ value: p.id, label: `${p.name} (${p.city})` })),
+  );
+  readonly unitOptions = computed<LuxurySelectOption<string>[]>(() =>
+    this.units().map((u) => ({ value: u.id, label: u.name, hint: u.unitType })),
+  );
+
+  formatDateLabel(iso: string): string {
+    return formatStayDateLabel(iso, 'Select date');
+  }
 
   filterPropertyId = '';
   filterStatus: BookingStatus | '' = '';

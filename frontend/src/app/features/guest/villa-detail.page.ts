@@ -27,8 +27,10 @@ import {
   ToastService,
   UnitDto,
   addDaysLocal,
+  diffDaysLocal,
   extractMountainMetadata,
   formatInr,
+  formatStayDateLabel,
   normalizeMediaUrl,
   parseProblemError,
   roundInr,
@@ -44,6 +46,7 @@ import { GuestShortlistStoreService } from './guest-shortlist-store.service';
 import { QuoteSummaryComponent } from './quote-summary.component';
 import { SeoJsonLdService } from './seo-jsonld.service';
 import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
+import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxury-select.component';
 
 @Component({
   selector: 'app-villa-detail-page',
@@ -57,6 +60,10 @@ import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
     PanoramaViewerComponent,
     GuestNumberStepperComponent,
     GuestAvailabilityCalendarComponent,
+    LuxurySelectComponent,
+    QuoteSummaryComponent,
+    RouterLink,
+    InrCurrencyPipe,
   ],
   template: `
     <div class="mx-auto max-w-6xl px-4 py-8 pb-32 sm:px-6 lg:pb-16">
@@ -551,40 +558,48 @@ import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
                 }
               </div>
 
-              <div class="mt-4 flex items-center justify-between">
-                <span class="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Stay Dates</span>
+              <div class="mt-4">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Stay Dates</span>
+                  <span class="tabular-nums text-[11px] font-semibold text-[#1F3A32]">
+                    {{ stayNightsLabel() }}
+                  </span>
+                </div>
                 <button
                   type="button"
                   (click)="calendarOpen.set(true)"
                   data-testid="pdp-open-calendar-btn"
-                  class="text-[11px] font-semibold text-[#1F3A32] hover:underline"
+                  [attr.aria-label]="'Select check-in and check-out dates: ' + formatDateLabel(checkIn) + ' to ' + formatDateLabel(checkOut)"
+                  class="mt-1.5 flex w-full scroll-mt-24 items-center justify-between gap-2.5 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2.5 text-left transition hover:border-[#1F3A32]"
                 >
-                  Open Availability Calendar
+                  <div class="grid min-w-0 flex-1 grid-cols-2 gap-2.5">
+                    <div class="min-w-0">
+                      <span class="block whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        Check-in
+                      </span>
+                      <span
+                        data-testid="pdp-checkin-display"
+                        class="tabular-nums mt-0.5 block truncate text-xs font-semibold text-[#1C1917]"
+                      >
+                        {{ formatDateLabel(checkIn) }}
+                      </span>
+                    </div>
+                    <div class="min-w-0 border-l border-[#E7E0D6] pl-2.5">
+                      <span class="block whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        Check-out
+                      </span>
+                      <span
+                        data-testid="pdp-checkout-display"
+                        class="tabular-nums mt-0.5 block truncate text-xs font-semibold text-[#1C1917]"
+                      >
+                        {{ formatDateLabel(checkOut) }}
+                      </span>
+                    </div>
+                  </div>
+                  <svg class="h-4 w-4 shrink-0 text-[#1F3A32]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                  </svg>
                 </button>
-              </div>
-              <div class="mt-1.5 grid grid-cols-2 gap-2.5">
-                <div>
-                  <label for="pdp-checkin" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Check-in</label>
-                  <input
-                    id="pdp-checkin"
-                    type="date"
-                    [(ngModel)]="checkIn"
-                    (change)="onStayInputsChanged()"
-                    data-testid="pdp-checkin-input"
-                    class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label for="pdp-checkout" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Check-out</label>
-                  <input
-                    id="pdp-checkout"
-                    type="date"
-                    [(ngModel)]="checkOut"
-                    (change)="onStayInputsChanged()"
-                    data-testid="pdp-checkout-input"
-                    class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                  />
-                </div>
               </div>
 
               <div class="mt-3 grid grid-cols-3 gap-1.5">
@@ -627,78 +642,70 @@ import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
                 <label for="pdp-guest-state" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
                   Billing State (GST)
                 </label>
-                <select
-                  id="pdp-guest-state"
-                  [(ngModel)]="guestState"
-                  (ngModelChange)="scheduleQuoteRefresh()"
-                  data-testid="pdp-guest-state-select"
-                  class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                >
-                  <option [ngValue]="null">Same as Property State (CGST + SGST)</option>
-                  @for (st of gstStates; track st) {
-                    <option [value]="st">{{ st }}</option>
-                  }
-                </select>
+                <div class="mt-1">
+                  <app-luxury-select
+                    [value]="guestState"
+                    (valueChange)="guestState = $event; scheduleQuoteRefresh()"
+                    [options]="guestStateOptions"
+                    ariaLabel="Billing state for GST"
+                    inputId="pdp-guest-state"
+                    triggerTestId="pdp-guest-state-select"
+                    size="sm"
+                  />
+                </div>
               </div>
 
               @if (d.mealPlans.length > 0) {
                 <div class="mt-4">
                   <label for="pdp-meal-plan" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Meal Plan</label>
-                  <select
-                    id="pdp-meal-plan"
-                    [(ngModel)]="selectedMealPlanId"
-                    (ngModelChange)="onMealPlanChanged()"
-                    data-testid="meal-plan-toggle"
-                    class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                  >
-                    <option [ngValue]="null">Room Only (No Meals)</option>
-                    @for (plan of d.mealPlans; track plan.id) {
-                      <option [ngValue]="plan.id">
-                        {{ plan.name }} (Veg {{ plan.vegAdultPrice | inr }} / NV {{ plan.nonVegAdultPrice | inr }} / Jain
-                        {{ plan.jainAdultPrice | inr }})
-                      </option>
-                    }
-                  </select>
+                  <div class="mt-1">
+                    <app-luxury-select
+                      [value]="selectedMealPlanId"
+                      (valueChange)="selectedMealPlanId = $event; onMealPlanChanged()"
+                      [options]="mealPlanOptions()"
+                      ariaLabel="Select meal plan"
+                      inputId="pdp-meal-plan"
+                      triggerTestId="meal-plan-toggle"
+                      size="sm"
+                    />
+                  </div>
                 </div>
 
                 @if (selectedMealPlanId) {
                   <div class="mt-2.5 grid grid-cols-3 gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-2.5 text-[11px]">
-                    <div>
-                      <label for="pdp-veg" class="block font-semibold text-[#57534E]">Veg</label>
-                      <input
-                        id="pdp-veg"
-                        type="number"
-                        min="0"
-                        [(ngModel)]="vegAdults"
-                        (ngModelChange)="scheduleQuoteRefresh()"
-                        data-testid="pdp-veg-adults"
-                        class="tabular-nums mt-1 w-full rounded-lg border border-[#E7E0D6] bg-white px-2 py-1 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label for="pdp-nonveg" class="block font-semibold text-[#57534E]">Non-Veg</label>
-                      <input
-                        id="pdp-nonveg"
-                        type="number"
-                        min="0"
-                        [(ngModel)]="nonVegAdults"
-                        (ngModelChange)="scheduleQuoteRefresh()"
-                        data-testid="pdp-nonveg-adults"
-                        class="tabular-nums mt-1 w-full rounded-lg border border-[#E7E0D6] bg-white px-2 py-1 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label for="pdp-jain" class="block font-semibold text-[#57534E]">Jain</label>
-                      <input
-                        id="pdp-jain"
-                        type="number"
-                        min="0"
-                        [(ngModel)]="jainAdults"
-                        (ngModelChange)="scheduleQuoteRefresh()"
-                        data-testid="pdp-jain-adults"
-                        class="tabular-nums mt-1 w-full rounded-lg border border-[#E7E0D6] bg-white px-2 py-1 text-xs"
-                      />
-                    </div>
+                    <app-guest-number-stepper
+                      [value]="vegAdults"
+                      (valueChange)="vegAdults = $event; scheduleQuoteRefresh()"
+                      [min]="0"
+                      [max]="20"
+                      label="Veg"
+                      ariaLabel="Vegetarian adults"
+                      inputId="pdp-veg"
+                      name="vegAdults"
+                      inputTestId="pdp-veg-adults"
+                    />
+                    <app-guest-number-stepper
+                      [value]="nonVegAdults"
+                      (valueChange)="nonVegAdults = $event; scheduleQuoteRefresh()"
+                      [min]="0"
+                      [max]="20"
+                      label="Non-Veg"
+                      ariaLabel="Non-vegetarian adults"
+                      inputId="pdp-nonveg"
+                      name="nonVegAdults"
+                      inputTestId="pdp-nonveg-adults"
+                    />
+                    <app-guest-number-stepper
+                      [value]="jainAdults"
+                      (valueChange)="jainAdults = $event; scheduleQuoteRefresh()"
+                      [min]="0"
+                      [max]="20"
+                      label="Jain"
+                      ariaLabel="Jain adults"
+                      inputId="pdp-jain"
+                      name="jainAdults"
+                      inputTestId="pdp-jain-adults"
+                    />
                   </div>
                 }
               }
@@ -842,6 +849,18 @@ export class VillaDetailPageComponent {
   private lastLoadedSlug: string | null = null;
 
   readonly gstStates = ['Uttarakhand', 'Maharashtra', 'Delhi', 'Karnataka', 'Uttar Pradesh', 'Haryana', 'Gujarat'];
+  readonly guestStateOptions: LuxurySelectOption<string | null>[] = [
+    { value: null, label: 'Same as Property State (CGST + SGST)' },
+    ...this.gstStates.map((st) => ({ value: st, label: st })),
+  ];
+  readonly mealPlanOptions = computed<LuxurySelectOption<string | null>[]>(() => [
+    { value: null, label: 'Room Only (No Meals)' },
+    ...(this.detail()?.mealPlans ?? []).map((plan) => ({
+      value: plan.id,
+      label: plan.name,
+      hint: `Veg ${formatInr(plan.vegAdultPrice)}`,
+    })),
+  ]);
 
   readonly slug = input.required<string>();
   readonly loading = signal(true);
@@ -1193,9 +1212,24 @@ export class VillaDetailPageComponent {
   }
 
   onCalendarRangeSelected(range: { checkIn: string; checkOut: string }): void {
+    if (!range.checkIn || !range.checkOut) {
+      return;
+    }
     this.checkIn = range.checkIn;
     this.checkOut = range.checkOut;
     this.onStayInputsChanged();
+  }
+
+  formatDateLabel(iso: string): string {
+    return formatStayDateLabel(iso, 'Add date');
+  }
+
+  stayNightsLabel(): string {
+    if (!this.checkIn || !this.checkOut || this.checkOut <= this.checkIn) {
+      return 'Select dates';
+    }
+    const nights = diffDaysLocal(this.checkIn, this.checkOut);
+    return `${nights} night${nights === 1 ? '' : 's'}`;
   }
 
   chooseMealPlanCard(plan: MealPlanDto): void {

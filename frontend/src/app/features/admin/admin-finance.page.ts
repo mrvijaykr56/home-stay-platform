@@ -16,10 +16,11 @@ import {
   sumInr,
 } from '@homestay/shared-models';
 import { AdminApiService } from './admin-api.service';
+import { LuxuryMonthPickerComponent } from '../../shared/ui/luxury-month-picker.component';
 
 @Component({
   selector: 'app-admin-finance',
-  imports: [FormsModule, MatCardModule, MatButtonModule, MatTabsModule, InrCurrencyPipe],
+  imports: [FormsModule, MatCardModule, MatButtonModule, MatTabsModule, InrCurrencyPipe, LuxuryMonthPickerComponent],
   template: `
     <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
       <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[#E7E0D6] pb-5">
@@ -31,16 +32,26 @@ import { AdminApiService } from './admin-api.service';
 
         <div class="flex items-end gap-3">
           <div>
-            <label for="fin-month" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Tax / Payout Month</label>
-            <input
-              id="fin-month"
-              type="month"
-              [ngModel]="selectedMonth"
-              (ngModelChange)="onMonthChange($event)"
-              (change)="onMonthChange($any($event.target).value)"
-              name="finMonth"
-              class="luxury-input tabular-nums mt-1 bg-white px-3 py-2 text-sm"
-            />
+            <span class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Tax / Payout Month</span>
+            <div class="mt-1 flex items-center gap-2">
+              <app-luxury-month-picker
+                [value]="selectedMonth"
+                (valueChange)="onMonthChange($event)"
+                ariaLabel="Tax / Payout Month"
+                inputId="fin-month"
+                testId="fin-month"
+              />
+              @if (selectedMonth) {
+                <button
+                  type="button"
+                  (click)="onMonthChange('')"
+                  data-testid="fin-month-clear"
+                  class="rounded-full border border-[#E7E0D6] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#57534E] hover:border-[#1F3A32]"
+                >
+                  All
+                </button>
+              }
+            </div>
           </div>
         </div>
       </div>

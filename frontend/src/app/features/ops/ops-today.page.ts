@@ -1,5 +1,4 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { Router, RouterLink } from '@angular/router';
@@ -7,15 +6,17 @@ import {
   AuthStateService,
   OpsTodayResponse,
   ToastService,
+  formatStayDateLabel,
   parseProblemError,
   todayLocalIso,
 } from '@homestay/shared-models';
 import { OpsApiService } from './ops-api.service';
 import { OpsOfflineQueueService } from './ops-offline-queue.service';
+import { GuestAvailabilityCalendarComponent } from '../guest/components/guest-availability-calendar.component';
 
 @Component({
   selector: 'app-ops-today',
-  imports: [FormsModule, MatCardModule, MatButtonModule, RouterLink],
+  imports: [MatCardModule, MatButtonModule, RouterLink, GuestAvailabilityCalendarComponent],
   template: `
     <div class="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <div class="flex flex-wrap items-end justify-between gap-3 border-b border-[#E7E0D6] pb-4">
@@ -25,17 +26,30 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
           <p class="mt-0.5 text-xs text-[#57534E]">Arrivals, departures &amp; Kitchen Order Ticket headcounts.</p>
         </div>
         <div class="flex items-center gap-2">
-          <label for="ops-date-input" class="sr-only">Roster Date</label>
-          <input
+          <button
             id="ops-date-input"
-            type="date"
-            [(ngModel)]="selectedDate"
-            (ngModelChange)="loadToday()"
-            class="luxury-input tabular-nums px-3 py-1.5 text-xs"
-          />
+            type="button"
+            (click)="calendarOpen.set(true)"
+            data-testid="ops-date-btn"
+            class="tabular-nums inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] transition hover:border-[#1F3A32]"
+          >
+            <svg class="h-3.5 w-3.5 text-[#1F3A32]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+            </svg>
+            <span>{{ formatRosterDate(selectedDate) }}</span>
+          </button>
           <button mat-stroked-button type="button" (click)="logout()" class="!rounded-full">Sign Out</button>
         </div>
       </div>
+
+      <app-guest-availability-calendar
+        [(open)]="calendarOpen"
+        [singleDate]="selectedDate"
+        mode="single"
+        [allowPast]="true"
+        [maxMonthsAhead]="60"
+        (dateSelected)="onRosterDateSelected($event)"
+      />
 
       @if (offlineQueue.queuedCount() > 0) {
         <div class="flex items-center justify-between rounded-2xl border border-[#B45309]/30 bg-[#FEF3C7] px-4 py-2.5 text-xs text-[#B45309]">
@@ -182,8 +196,18 @@ export class OpsTodayPageComponent implements OnInit {
   readonly loading = signal(true);
   readonly roster = signal<OpsTodayResponse | null>(null);
   readonly usingCache = signal(false);
+  readonly calendarOpen = signal(false);
   readonly errorMsg = signal<string | null>(null);
   selectedDate = todayLocalIso();
+
+  formatRosterDate(iso: string): string {
+    return formatStayDateLabel(iso, 'Today');
+  }
+
+  onRosterDateSelected(dateIso: string): void {
+    this.selectedDate = dateIso || todayLocalIso();
+    this.loadToday();
+  }
 
   ngOnInit(): void {
     this.loadToday();

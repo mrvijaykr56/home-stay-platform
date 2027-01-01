@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -10,15 +10,27 @@ import {
   ToastService,
   UnitDto,
   addDaysLocal,
+  formatStayDateLabel,
   parseProblemError,
   todayLocalIso,
 } from '@homestay/shared-models';
 import { Observable } from 'rxjs';
 import { AdminApiService } from './admin-api.service';
+import { GuestAvailabilityCalendarComponent } from '../guest/components/guest-availability-calendar.component';
+import { GuestNumberStepperComponent } from '../guest/components/guest-number-stepper.component';
+import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxury-select.component';
 
 @Component({
   selector: 'app-admin-pricing',
-  imports: [FormsModule, MatButtonModule, MatCardModule, InrCurrencyPipe],
+  imports: [
+    FormsModule,
+    MatButtonModule,
+    MatCardModule,
+    InrCurrencyPipe,
+    LuxurySelectComponent,
+    GuestAvailabilityCalendarComponent,
+    GuestNumberStepperComponent,
+  ],
   template: `
     <div class="mx-auto max-w-6xl space-y-6 p-4 sm:p-6 lg:py-8">
       <div class="border-b border-[#E7E0D6] pb-5">
@@ -54,59 +66,63 @@ import { AdminApiService } from './admin-api.service';
                 <label for="pricing-prop-select" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
                   Property
                 </label>
-                <select
-                  id="pricing-prop-select"
-                  [(ngModel)]="selectedPropertyId"
-                  (ngModelChange)="loadUnits($event)"
-                  data-testid="pricing-property-select"
-                  class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm"
-                >
-                  @for (p of properties(); track p.id) {
-                    <option [value]="p.id">{{ p.name }}</option>
-                  }
-                </select>
+                <div class="mt-1">
+                  <app-luxury-select
+                    [value]="selectedPropertyId"
+                    (valueChange)="selectedPropertyId = $event; loadUnits($event)"
+                    [options]="propertyOptions()"
+                    ariaLabel="Property"
+                    inputId="pricing-prop-select"
+                    triggerTestId="pricing-property-select"
+                    variant="white"
+                  />
+                </div>
               </div>
               <div>
                 <label for="override-unit-select" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
                   Target Unit
                 </label>
-                <select
-                  id="override-unit-select"
-                  [(ngModel)]="selectedOverrideUnitId"
-                  (ngModelChange)="loadOverrides()"
-                  name="overrideUnitId"
-                  data-testid="override-unit-select"
-                  class="luxury-input mt-1 w-full bg-white px-3 py-2 text-sm"
-                >
-                  @for (u of units(); track u.id) {
-                    <option [value]="u.id">{{ u.name }} ({{ u.unitType }})</option>
-                  }
-                </select>
+                <div class="mt-1">
+                  <app-luxury-select
+                    [value]="selectedOverrideUnitId"
+                    (valueChange)="selectedOverrideUnitId = $event; loadOverrides()"
+                    [options]="unitOptions()"
+                    ariaLabel="Target Unit"
+                    inputId="override-unit-select"
+                    triggerTestId="override-unit-select"
+                    variant="white"
+                  />
+                </div>
               </div>
             </div>
 
             <form (ngSubmit)="createOverride()" class="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-              <div>
-                <label for="ov-start" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Start Date</label>
-                <input
-                  id="ov-start"
-                  type="date"
-                  [(ngModel)]="overrideForm.startDate"
-                  name="ovStart"
-                  required
-                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label for="ov-end" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">End Date (Excl.)</label>
-                <input
-                  id="ov-end"
-                  type="date"
-                  [(ngModel)]="overrideForm.endDate"
-                  name="ovEnd"
-                  required
-                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
-                />
+              <div class="sm:col-span-2">
+                <span class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Override Window (Start → End Excl.)</span>
+                <button
+                  type="button"
+                  (click)="overrideCalendarOpen.set(true)"
+                  data-testid="override-dates-btn"
+                  class="mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2 text-left transition hover:border-[#1F3A32]"
+                >
+                  <div class="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                    <div class="min-w-0">
+                      <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">Start Date</span>
+                      <span data-testid="override-start-display" class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]">
+                        {{ formatDateLabel(overrideForm.startDate) }}
+                      </span>
+                    </div>
+                    <div class="min-w-0 border-l border-[#E7E0D6] pl-2">
+                      <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">End Date (Excl.)</span>
+                      <span data-testid="override-end-display" class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]">
+                        {{ formatDateLabel(overrideForm.endDate) }}
+                      </span>
+                    </div>
+                  </div>
+                  <svg class="h-4 w-4 shrink-0 text-[#1F3A32]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                  </svg>
+                </button>
               </div>
               <div>
                 <label for="ov-price" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Nightly Price (₹)</label>
@@ -120,15 +136,14 @@ import { AdminApiService } from './admin-api.service';
                 />
               </div>
               <div>
-                <label for="ov-min" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Min Nights</label>
-                <input
-                  id="ov-min"
-                  type="number"
-                  min="1"
-                  [(ngModel)]="overrideForm.minNights"
+                <app-guest-number-stepper
+                  [(value)]="overrideForm.minNights"
+                  [min]="1"
+                  [max]="30"
+                  label="Min Nights"
+                  ariaLabel="Minimum nights"
+                  inputId="ov-min"
                   name="ovMin"
-                  required
-                  class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm"
                 />
               </div>
               <div class="sm:col-span-2">
@@ -193,15 +208,43 @@ import { AdminApiService } from './admin-api.service';
                   <input id="tax-gst-pct" type="number" name="gstPct" [(ngModel)]="taxForm.gstPct" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
                 </div>
               </div>
-              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label for="tax-eff-from" class="luxury-label">Effective From</label>
-                  <input id="tax-eff-from" type="date" name="taxEffFrom" [(ngModel)]="taxForm.effectiveFrom" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="luxury-label">Effective Dates (From → Optional To)</span>
+                  @if (taxForm.effectiveTo) {
+                    <button
+                      type="button"
+                      (click)="taxForm.effectiveTo = ''"
+                      class="text-[11px] font-semibold text-[#1F3A32] hover:underline"
+                    >
+                      Make Open-Ended
+                    </button>
+                  }
                 </div>
-                <div>
-                  <label for="tax-eff-to" class="luxury-label">Effective To (Optional)</label>
-                  <input id="tax-eff-to" type="date" name="taxEffTo" [(ngModel)]="taxForm.effectiveTo" class="luxury-input tabular-nums mt-1 w-full px-3 py-2 text-sm" />
-                </div>
+                <button
+                  type="button"
+                  (click)="taxCalendarOpen.set(true)"
+                  data-testid="tax-dates-btn"
+                  class="mt-1 flex w-full items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2 text-left transition hover:border-[#1F3A32]"
+                >
+                  <div class="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                    <div class="min-w-0">
+                      <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">Effective From</span>
+                      <span data-testid="tax-eff-from-display" class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]">
+                        {{ formatDateLabel(taxForm.effectiveFrom) }}
+                      </span>
+                    </div>
+                    <div class="min-w-0 border-l border-[#E7E0D6] pl-2">
+                      <span class="block text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">Effective To</span>
+                      <span data-testid="tax-eff-to-display" class="tabular-nums block truncate text-xs font-semibold text-[#1C1917]">
+                        {{ taxForm.effectiveTo ? formatDateLabel(taxForm.effectiveTo) : 'Ongoing' }}
+                      </span>
+                    </div>
+                  </div>
+                  <svg class="h-4 w-4 shrink-0 text-[#1F3A32]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                  </svg>
+                </button>
               </div>
               <div>
                 <label for="tax-desc" class="luxury-label">Description</label>
@@ -230,6 +273,22 @@ import { AdminApiService } from './admin-api.service';
         </div>
       }
     </div>
+
+    <app-guest-availability-calendar
+      [(open)]="overrideCalendarOpen"
+      [(checkIn)]="overrideForm.startDate"
+      [(checkOut)]="overrideForm.endDate"
+      [allowPast]="true"
+      [maxMonthsAhead]="108"
+    />
+
+    <app-guest-availability-calendar
+      [(open)]="taxCalendarOpen"
+      [(checkIn)]="taxForm.effectiveFrom"
+      [(checkOut)]="taxForm.effectiveTo"
+      [allowPast]="true"
+      [maxMonthsAhead]="108"
+    />
   `,
 })
 export class AdminPricingPageComponent implements OnInit {
@@ -242,9 +301,22 @@ export class AdminPricingPageComponent implements OnInit {
   readonly pricingOverrides = signal<PricingOverrideDto[]>([]);
   readonly taxRules = signal<TaxRuleDto[]>([]);
   readonly editingTaxRuleId = signal<string | null>(null);
+  readonly overrideCalendarOpen = signal(false);
+  readonly taxCalendarOpen = signal(false);
   readonly saving = signal(false);
   readonly statusMessage = signal<string | null>(null);
   readonly errorMessage = signal<string | null>(null);
+
+  readonly propertyOptions = computed<LuxurySelectOption<string>[]>(() =>
+    this.properties().map((p) => ({ value: p.id, label: p.name })),
+  );
+  readonly unitOptions = computed<LuxurySelectOption<string>[]>(() =>
+    this.units().map((u) => ({ value: u.id, label: u.name, hint: u.unitType })),
+  );
+
+  formatDateLabel(iso: string): string {
+    return formatStayDateLabel(iso, 'Select date');
+  }
 
   selectedPropertyId = '';
   selectedOverrideUnitId = '';

@@ -1,5 +1,6 @@
-import { Component, model, output, signal } from '@angular/core';
+import { Component, computed, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { formatStayDateLabel } from '@homestay/shared-models';
 import { GuestAvailabilityCalendarComponent } from './guest-availability-calendar.component';
 import { GuestNumberStepperComponent } from './guest-number-stepper.component';
 
@@ -19,8 +20,8 @@ import { GuestNumberStepperComponent } from './guest-number-stepper.component';
           id="pill-city"
           type="text"
           [ngModel]="city()"
-          (ngModelChange)="city.set($event)"
-          (focus)="showCitySuggestions.set(true)"
+          (ngModelChange)="onCityInput($event)"
+          (focus)="onCityFocus()"
           (blur)="hideCitySuggestionsSoon()"
           name="city"
           placeholder="Mukteshwar, Nainital, Mussoorie..."
@@ -28,12 +29,12 @@ import { GuestNumberStepperComponent } from './guest-number-stepper.component';
           class="mt-0.5 w-full bg-transparent text-sm font-medium text-[#1C1917] placeholder:text-[#57534E]/70 focus:outline-none"
         />
 
-        @if (showCitySuggestions()) {
+        @if (showCitySuggestions() && visibleCitySuggestions().length > 0) {
           <div class="absolute left-0 top-full z-30 mt-3 w-64 rounded-2xl border border-[#E7E0D6] bg-white p-2 shadow-xl">
             <p class="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest text-[#57534E]">
               Uttarakhand Hubs
             </p>
-            @for (dest of quickCities; track dest) {
+            @for (dest of visibleCitySuggestions(); track dest) {
               <button
                 type="button"
                 (mousedown)="$event.preventDefault()"
@@ -48,46 +49,41 @@ import { GuestNumberStepperComponent } from './guest-number-stepper.component';
         }
       </div>
 
-      <div class="grid grid-cols-2 items-end gap-2 lg:col-span-3 lg:border-r lg:border-[#E7E0D6] lg:pr-3">
-        <div>
-          <label for="pill-checkin" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
-            Check-in
-          </label>
-          <input
-            id="pill-checkin"
-            type="date"
-            [ngModel]="checkIn()"
-            (ngModelChange)="checkIn.set($event)"
-            name="checkIn"
-            data-testid="search-checkin-input"
-            class="tabular-nums mt-0.5 w-full bg-transparent text-xs font-medium text-[#1C1917] focus:outline-none"
-          />
-        </div>
-        <div>
-          <div class="flex items-center justify-between">
-            <label for="pill-checkout" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
-              Check-out
-            </label>
-            <button
-              type="button"
-              (click)="calendarOpen.set(true)"
-              data-testid="search-open-calendar-btn"
-              class="text-[10px] font-semibold text-[#1F3A32] hover:underline"
+      <button
+        type="button"
+        (click)="openCalendar()"
+        data-testid="search-open-calendar-btn"
+        [attr.aria-label]="'Select check-in and check-out dates: ' + checkInLabel() + ' to ' + checkOutLabel()"
+        class="group flex w-full scroll-mt-24 items-center justify-between gap-2 text-left transition focus:outline-none lg:col-span-3 lg:border-r lg:border-[#E7E0D6] lg:pr-3"
+      >
+        <div class="grid min-w-0 flex-1 grid-cols-2 gap-2.5">
+          <div class="min-w-0">
+            <span class="block whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
+              Check-in
+            </span>
+            <span
+              data-testid="search-checkin-display"
+              class="tabular-nums mt-0.5 block truncate text-xs font-medium text-[#1C1917]"
             >
-              Calendar
-            </button>
+              {{ checkInLabel() }}
+            </span>
           </div>
-          <input
-            id="pill-checkout"
-            type="date"
-            [ngModel]="checkOut()"
-            (ngModelChange)="checkOut.set($event)"
-            name="checkOut"
-            data-testid="search-checkout-input"
-            class="tabular-nums mt-0.5 w-full bg-transparent text-xs font-medium text-[#1C1917] focus:outline-none"
-          />
+          <div class="min-w-0 border-l border-[#E7E0D6]/80 pl-2.5">
+            <span class="block whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">
+              Check-out
+            </span>
+            <span
+              data-testid="search-checkout-display"
+              class="tabular-nums mt-0.5 block truncate text-xs font-medium text-[#1C1917]"
+            >
+              {{ checkOutLabel() }}
+            </span>
+          </div>
         </div>
-      </div>
+        <svg class="h-4 w-4 shrink-0 text-[#1F3A32] transition group-hover:scale-105" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+        </svg>
+      </button>
 
       <div class="grid grid-cols-3 gap-1.5 lg:col-span-4 lg:pr-2">
         <app-guest-number-stepper
@@ -155,7 +151,10 @@ export class SearchPillComponent {
 
   readonly searchSubmitted = output<void>();
   readonly showCitySuggestions = signal(false);
+  readonly cityQueryFilter = signal('');
   readonly calendarOpen = signal(false);
+  readonly checkInLabel = computed(() => formatStayDateLabel(this.checkIn(), 'Add date'));
+  readonly checkOutLabel = computed(() => formatStayDateLabel(this.checkOut(), 'Add date'));
 
   readonly quickCities = [
     'Mukteshwar',
@@ -167,8 +166,47 @@ export class SearchPillComponent {
     'Kanatal',
   ];
 
+  readonly visibleCitySuggestions = computed(() => {
+    const filter = this.cityQueryFilter().trim().toLowerCase();
+    if (!filter) {
+      return this.quickCities;
+    }
+    const matches = this.quickCities.filter((c) => c.toLowerCase().includes(filter));
+    if (matches.length === 1 && matches[0].toLowerCase() === filter) {
+      return [];
+    }
+    return matches;
+  });
+
+  onCityFocus(): void {
+    this.cityQueryFilter.set('');
+    this.showCitySuggestions.set(true);
+  }
+
+  onCityInput(value: string): void {
+    this.city.set(value);
+    const trimmed = value.trim().toLowerCase();
+    if (!trimmed) {
+      this.cityQueryFilter.set('');
+      this.showCitySuggestions.set(true);
+      return;
+    }
+    this.cityQueryFilter.set(trimmed);
+    const hasPartialMatch = this.quickCities.some((c) => {
+      const lc = c.toLowerCase();
+      return lc.includes(trimmed) && lc !== trimmed;
+    });
+    this.showCitySuggestions.set(hasPartialMatch);
+  }
+
+  openCalendar(): void {
+    this.showCitySuggestions.set(false);
+    this.calendarOpen.set(true);
+  }
+
   pickCity(dest: string): void {
     this.city.set(dest);
+    this.cityQueryFilter.set('');
     this.showCitySuggestions.set(false);
   }
 

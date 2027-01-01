@@ -43,6 +43,76 @@ function formatIstMonth(): string {
   return formatIstDate(0).slice(0, 7);
 }
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+async function selectDateRangeInCalendar(
+  page: Page,
+  triggerTestId: string,
+  checkInIso: string,
+  checkOutIso: string,
+): Promise<void> {
+  await page.getByTestId(triggerTestId).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeVisible();
+  const [yyyy, mm] = checkInIso.split('-');
+  await page.getByTestId('calendar-month-select').click();
+  await page
+    .getByTestId('calendar-month-select-listbox')
+    .getByRole('option', { name: `${SHORT_MONTHS[Number(mm) - 1]} ${yyyy}` })
+    .click();
+  await page.getByTestId(`cal-day-${checkInIso}`).click();
+  if (!(await page.getByTestId(`cal-day-${checkOutIso}`).isVisible().catch(() => false))) {
+    const [endY, endM] = checkOutIso.split('-');
+    await page.getByTestId('calendar-month-select').click();
+    await page
+      .getByTestId('calendar-month-select-listbox')
+      .getByRole('option', { name: `${SHORT_MONTHS[Number(endM) - 1]} ${endY}` })
+      .click();
+  }
+  await page.getByTestId(`cal-day-${checkOutIso}`).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeHidden();
+}
+
+async function selectLuxuryOption(
+  page: Page,
+  triggerTestId: string,
+  target: { index?: number; label?: string | RegExp; value?: string },
+): Promise<void> {
+  await page.getByTestId(triggerTestId).click();
+  const listbox = page.getByTestId(`${triggerTestId}-listbox`);
+  await expect(listbox).toBeVisible();
+  if (target.value !== undefined) {
+    await listbox.locator(`[data-select-value="${target.value}"]`).click();
+  } else if (target.label !== undefined) {
+    await listbox.getByRole('option', { name: target.label }).first().click();
+  } else {
+    await listbox.getByRole('option').nth(target.index ?? 0).click();
+  }
+}
+
+async function selectLuxuryMonth(page: Page, triggerTestId: string, yyyyMm: string): Promise<void> {
+  const targetYear = Number(yyyyMm.slice(0, 4));
+  await page.getByTestId(triggerTestId).click();
+  const yearLabel = page.getByTestId(`${triggerTestId}-year`);
+  await expect(yearLabel).toBeVisible();
+  const prevBtn = page.getByRole('button', { name: 'Previous year' });
+  const nextBtn = page.getByRole('button', { name: 'Next year' });
+  for (let i = 0; i < 15; i += 1) {
+    const displayedYear = Number(((await yearLabel.textContent()) ?? '').trim());
+    if (displayedYear === targetYear) {
+      break;
+    }
+    if (displayedYear > targetYear) {
+      await prevBtn.click();
+      await expect(yearLabel).toHaveText(String(displayedYear - 1));
+    } else {
+      await nextBtn.click();
+      await expect(yearLabel).toHaveText(String(displayedYear + 1));
+    }
+  }
+  await expect(yearLabel).toHaveText(String(targetYear));
+  await page.getByTestId(`${triggerTestId}-m-${yyyyMm}`).click();
+}
+
 function clearSyntheticE2eBlocksForDate(checkIn: string, checkOut: string): void {
   const sql = `DELETE FROM availability_blocks ab USING bookings b, users u WHERE ab.booking_id = b.id AND b.guest_id = u.id AND u.phone IN ('+919900010001', '+919900020002') AND ab.stay_dates && daterange('${checkIn}', '${checkOut}', '[)');`;
   execFileSync('docker', ['exec', 'homestay-postgres', 'psql', '-U', 'homestay', '-d', 'homestay', '-c', sql]);
@@ -390,8 +460,7 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       await assertViewportAndImagesHealthy(guestPage, `${testInfo.project.name} home`);
 
       await guestPage.getByTestId('search-city-input').fill(scenario.cityName);
-      await guestPage.getByTestId('search-checkin-input').fill(todayIst);
-      await guestPage.getByTestId('search-checkout-input').fill(checkOutTodayPlus2);
+      await selectDateRangeInCalendar(guestPage, 'search-open-calendar-btn', todayIst, checkOutTodayPlus2);
       await guestPage.getByTestId('search-adults-input').fill('2');
       await guestPage.getByTestId('search-submit-btn').click();
 
@@ -457,10 +526,14 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       const selectedUnitId = roomTestId!.replace('unit-option-room-', '');
       await enabledRoomBtn.click();
 
-      const mealSelect = guestPage.getByTestId('meal-plan-toggle');
-      if ((await mealSelect.count()) > 0) {
-        await mealSelect.selectOption({ index: 1 });
+      await guestPage.getByTestId('meal-plan-toggle').click();
+      const mealListbox = guestPage.getByTestId('meal-plan-toggle-listbox');
+      const mealOpts = mealListbox.getByRole('option');
+      if ((await mealOpts.count()) > 1) {
+        await mealOpts.nth(1).click();
         await guestPage.getByTestId('pdp-veg-adults').fill('2');
+      } else {
+        await guestPage.keyboard.press('Escape');
       }
       await guestPage.getByTestId('coupon-code-input').fill('HILLS10');
       await guestPage.getByTestId('coupon-apply-btn').click();
@@ -571,7 +644,7 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       }
 
       await guestPage.getByTestId('kyc-guest-name-input').fill(scenario.guestName);
-      await guestPage.getByTestId('kyc-id-type-select').selectOption('AADHAAR');
+      await selectLuxuryOption(guestPage, 'kyc-id-type-select', { value: 'AADHAAR' });
       await guestPage.getByTestId('kyc-file-input').setInputFiles({
         name: 'guest-id.png',
         mimeType: 'image/png',
@@ -614,9 +687,8 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       await ownerPage.getByRole('link', { name: 'Calendar & Blocks' }).click();
       await expect(ownerPage).toHaveURL(/\/owner\/calendar/);
       await expect(ownerPage.getByTestId('owner-cal-weekdays')).toBeVisible();
-      await ownerPage.getByTestId('owner-block-unit').selectOption(selectedUnitId);
-      await ownerPage.getByTestId('owner-block-start').fill(scenario.blockStart);
-      await ownerPage.getByTestId('owner-block-end').fill(scenario.blockEnd);
+      await selectLuxuryOption(ownerPage, 'owner-block-unit', { value: selectedUnitId });
+      await selectDateRangeInCalendar(ownerPage, 'owner-block-dates-btn', scenario.blockStart, scenario.blockEnd);
       await ownerPage.getByTestId('owner-block-reason').fill('Owner Retreat E2E');
       await ownerPage.getByTestId('owner-block-submit').click();
       await expect(ownerPage.getByTestId('owner-unblock-btn').first()).toBeVisible();
@@ -730,8 +802,7 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
       await adminPage.getByRole('link', { name: 'Pricing & Tax Rules' }).click();
       await expect(adminPage).toHaveURL(/\/admin\/pricing/);
       await expect(adminPage.getByTestId('override-unit-select')).toBeVisible();
-      await adminPage.locator('#ov-start').fill(scenario.overrideStart);
-      await adminPage.locator('#ov-end').fill(scenario.overrideEnd);
+      await selectDateRangeInCalendar(adminPage, 'override-dates-btn', scenario.overrideStart, scenario.overrideEnd);
       await adminPage.locator('#ov-price').fill('11500');
       await adminPage.locator('#ov-min').fill('2');
       await adminPage.locator('#ov-label').fill('Live E2E Override');
@@ -754,11 +825,12 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
 
       await adminPage.getByRole('link', { name: 'Bookings & WhatsApp' }).click();
       await expect(adminPage).toHaveURL(/\/admin\/bookings/);
-      await expect(adminPage.getByTestId('manual-wa-submit')).toBeEnabled();
+      await expect(adminPage.getByTestId('manual-wa-unit')).toBeVisible();
+      await expect(adminPage.getByTestId('manual-wa-submit')).toBeDisabled();
       await adminPage.getByTestId('manual-wa-phone').fill(scenario.guestPhone);
       await adminPage.locator('#wa-name').fill('WhatsApp Concierge Guest');
-      await adminPage.getByTestId('manual-wa-checkin').fill(scenario.waStart);
-      await adminPage.getByTestId('manual-wa-checkout').fill(scenario.waEnd);
+      await selectDateRangeInCalendar(adminPage, 'manual-wa-dates-btn', scenario.waStart, scenario.waEnd);
+      await expect(adminPage.getByTestId('manual-wa-submit')).toBeEnabled();
       await adminPage.getByTestId('manual-wa-ttl').fill('120');
       const waHoldPromise = adminPage.waitForResponse(
         (res) => res.url().endsWith('/api/v1/admin/bookings/manual') && res.request().method() === 'POST',
@@ -784,8 +856,7 @@ test.describe.serial('Unified Single-Port Live E2E Sweep (Desktop & Mobile)', ()
 
       await adminPage.getByRole('link', { name: 'Finance & GSTR-8' }).click();
       await expect(adminPage).toHaveURL(/\/admin\/finance/);
-      await adminPage.locator('#fin-month').fill(currentMonth);
-      await adminPage.locator('#fin-month').dispatchEvent('change');
+      await selectLuxuryMonth(adminPage, 'fin-month', currentMonth);
 
       await adminPage.getByRole('tab', { name: /Monthly GSTR-8/i }).click();
       await expect(adminPage.getByTestId('gstr8-total-tcs')).toContainText('₹');

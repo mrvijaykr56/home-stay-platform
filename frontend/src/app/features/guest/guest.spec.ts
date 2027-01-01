@@ -527,11 +527,25 @@ describe('Guest Storefront Feature', () => {
 
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('[data-testid="search-city-input"]')).toBeTruthy();
-    expect(el.querySelector('[data-testid="search-checkin-input"]')).toBeTruthy();
-    expect(el.querySelector('[data-testid="search-checkout-input"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="search-open-calendar-btn"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="search-checkin-display"]')?.textContent?.trim()).toBe('Add date');
+    expect(el.querySelector('[data-testid="search-checkout-display"]')?.textContent?.trim()).toBe('Add date');
+    expect(el.querySelector('input[type="date"]')).toBeNull();
     expect(el.querySelector('[data-testid="search-adults-input"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="search-children-input"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="search-pets-input"]')).toBeTruthy();
+
+    fixture.componentInstance.checkIn.set('2027-01-14');
+    fixture.componentInstance.checkOut.set('2027-01-16');
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="search-checkin-display"]')?.textContent?.trim()).toBe('14 Jan 2027');
+    expect(el.querySelector('[data-testid="search-checkout-display"]')?.textContent?.trim()).toBe('16 Jan 2027');
+
+    (el.querySelector('[data-testid="search-open-calendar-btn"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.calendarOpen()).toBe(true);
+    expect(el.querySelector('[data-testid="availability-calendar-modal"]')).toBeTruthy();
     expect(fixture.componentInstance.quickCities).toEqual([
       'Mukteshwar',
       'Nainital',
@@ -541,6 +555,16 @@ describe('Guest Storefront Feature', () => {
       'Almora',
       'Kanatal',
     ]);
+
+    fixture.componentInstance.onCityFocus();
+    expect(fixture.componentInstance.showCitySuggestions()).toBe(true);
+    fixture.componentInstance.onCityInput('Mu');
+    expect(fixture.componentInstance.visibleCitySuggestions()).toEqual(['Mukteshwar', 'Mussoorie']);
+    expect(fixture.componentInstance.showCitySuggestions()).toBe(true);
+    fixture.componentInstance.onCityInput('Lonavala');
+    expect(fixture.componentInstance.showCitySuggestions()).toBe(false);
+    fixture.componentInstance.onCityInput('Mukteshwar');
+    expect(fixture.componentInstance.showCitySuggestions()).toBe(false);
 
     (el.querySelector('[data-testid="search-submit-btn"]') as HTMLButtonElement).click();
     expect(submitted).toBe(1);
@@ -1087,13 +1111,35 @@ describe('Guest Storefront Feature', () => {
     const threeDays = new Date(Date.now() + 3 * 86400_000).toISOString().slice(0, 10);
     calFixture.componentInstance.open.set(true);
     calFixture.componentRef.setInput('availabilityDays', [
-      { date: tomorrow, available: true, nightlyPrice: 18000, minNights: 2, rateSource: 'WEEKDAY' },
-      { date: dayAfter, available: true, nightlyPrice: 18000, minNights: 2, rateSource: 'WEEKDAY' },
+      { date: tomorrow, available: true, nightlyPrice: 18000, minNights: 1, rateSource: 'WEEKDAY' },
+      { date: dayAfter, available: true, nightlyPrice: 18000, minNights: 1, rateSource: 'WEEKDAY' },
       { date: threeDays, available: false, nightlyPrice: 18000, minNights: 1, rateSource: 'WEEKDAY' },
     ]);
     calFixture.detectChanges();
     await calFixture.whenStable();
-    expect((calFixture.nativeElement as HTMLElement).querySelector('[data-testid="availability-calendar-modal"]')).toBeTruthy();
+    const calEl = calFixture.nativeElement as HTMLElement;
+    expect(calEl.querySelector('[data-testid="availability-calendar-modal"]')).toBeTruthy();
+
+    // Pick check-in (tomorrow) -> turnover checkout (threeDays even if occupied for incoming stay)
+    (calEl.querySelector(`[data-testid="cal-day-${tomorrow}"]`) as HTMLButtonElement).click();
+    calFixture.detectChanges();
+    expect(calFixture.componentInstance.pickingMode()).toBe('checkout');
+    const checkoutBtn = calEl.querySelector(`[data-testid="cal-day-${threeDays}"]`) as HTMLButtonElement;
+    expect(checkoutBtn.disabled).toBe(false);
+    checkoutBtn.click();
+    calFixture.detectChanges();
+    expect(calFixture.componentInstance.checkIn()).toBe(tomorrow);
+    expect(calFixture.componentInstance.checkOut()).toBe(threeDays);
+    expect(calFixture.componentInstance.open()).toBe(false);
+
+    // Reopen and verify Clear Dates resets selection cleanly
+    calFixture.componentInstance.open.set(true);
+    calFixture.detectChanges();
+    await calFixture.whenStable();
+    (calEl.querySelector('[data-testid="calendar-clear-btn"]') as HTMLButtonElement).click();
+    calFixture.detectChanges();
+    expect(calFixture.componentInstance.checkIn()).toBe('');
+    expect(calFixture.componentInstance.checkOut()).toBe('');
     httpMock.verify();
   });
 
@@ -1273,6 +1319,92 @@ describe('Guest Storefront Feature', () => {
     httpMock.expectNone(`${API_BASE_URL}/api/v1/bookings/HS-LOGOUT1/status`);
 
     fixture.destroy();
+    httpMock.verify();
+  });
+
+  it('uses custom LuxurySelect, LuxuryStarRating, LuxuryFileDropzone, and custom checkboxes without native select/date inputs', async () => {
+    const httpMock = TestBed.inject(HttpTestingController);
+
+    const staysFixture = TestBed.createComponent(StaysPageComponent);
+    staysFixture.componentRef.setInput('city', 'mukteshwar');
+    staysFixture.detectChanges();
+    httpMock.expectOne((r) => r.url === `${API_BASE_URL}/api/v1/properties`).flush({
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      size: 20,
+      number: 0,
+    });
+    await staysFixture.whenStable();
+    staysFixture.detectChanges();
+    const staysEl = staysFixture.nativeElement as HTMLElement;
+    expect(staysEl.querySelector('select')).toBeNull();
+    expect(staysEl.querySelector('input[type="date"]')).toBeNull();
+    expect(staysEl.querySelector('[data-testid="stays-sort-select"]')).toBeTruthy();
+    (staysEl.querySelector('[data-testid="stays-sort-select"]') as HTMLButtonElement).click();
+    staysFixture.detectChanges();
+    expect(staysEl.querySelector('[data-testid="stays-sort-select-listbox"]')).toBeTruthy();
+
+    const kycFixture = TestBed.createComponent(BookingStatusPageComponent);
+    kycFixture.componentRef.setInput('code', 'HS-UI-CONF');
+    kycFixture.detectChanges();
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/bookings/HS-UI-CONF/status`).flush({
+      bookingCode: 'HS-UI-CONF',
+      status: 'CONFIRMED',
+      source: 'DIRECT',
+      propertyId: 'p-1',
+      unitId: 'u-1',
+      checkIn: '2026-10-10',
+      checkOut: '2026-10-12',
+      adults: 2,
+      children: 0,
+      totalPayable: 16200,
+      securityDeposit: 5000,
+      razorpayOrderId: 'order_1',
+      expiresAt: null,
+      invoiceNumber: 'INV-1',
+    });
+    httpMock
+      .match((r) => r.url.includes('/api/v1/bookings/HS-UI-CONF') || r.url.includes('/api/v1/properties'))
+      .forEach((r) => r.flush(r.request.url.endsWith('/kyc') ? [] : { propertySlug: 's-1' }));
+    kycFixture.detectChanges();
+    await kycFixture.whenStable();
+    const kycEl = kycFixture.nativeElement as HTMLElement;
+    expect(kycEl.querySelector('select')).toBeNull();
+    expect(kycEl.querySelector('[data-testid="kyc-id-type-select"]')).toBeTruthy();
+
+    const statusFixture = TestBed.createComponent(BookingStatusPageComponent);
+    statusFixture.componentRef.setInput('code', 'HS-UI-1');
+    statusFixture.detectChanges();
+    httpMock.expectOne(`${API_BASE_URL}/api/v1/bookings/HS-UI-1/status`).flush({
+      bookingCode: 'HS-UI-1',
+      status: 'COMPLETED',
+      source: 'DIRECT',
+      propertyId: 'p-1',
+      unitId: 'u-1',
+      checkIn: '2026-10-10',
+      checkOut: '2026-10-12',
+      adults: 2,
+      children: 0,
+      totalPayable: 16200,
+      securityDeposit: 5000,
+      razorpayOrderId: 'order_1',
+      expiresAt: null,
+      invoiceNumber: null,
+    });
+    httpMock
+      .match((r) => r.url.includes('/api/v1/bookings/HS-UI-1') || r.url.includes('/api/v1/properties'))
+      .forEach((r) => r.flush(r.request.url.endsWith('/kyc') ? [] : { propertySlug: 's-1' }));
+    statusFixture.detectChanges();
+    await statusFixture.whenStable();
+
+    const statusEl = statusFixture.nativeElement as HTMLElement;
+    expect(statusEl.querySelector('select')).toBeNull();
+    const star4 = statusEl.querySelector('[data-testid="review-overall-4"]') as HTMLButtonElement;
+    expect(star4).toBeTruthy();
+    star4.click();
+    statusFixture.detectChanges();
+    expect(statusFixture.componentInstance.reviewOverall).toBe(4);
     httpMock.verify();
   });
 });

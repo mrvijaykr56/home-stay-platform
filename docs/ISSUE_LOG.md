@@ -6,7 +6,7 @@
 - **Open P0 (Blocker):** 0
 - **Open P1 (Critical):** 0
 - **Open P2 (Minor):** 0
-- **Verified Fixed:** 89
+- **Verified Fixed:** 90
 - **Escalated (3-Strike Limit):** 0
 
 ---
@@ -982,3 +982,15 @@
 - **Regression Test Added:** Added `ISS-089` unit tests in `frontend/libs/shared-models/src/lib/shared-models.spec.ts` and `frontend/src/app/features/guest/guest.spec.ts` plus live verification in `exhaustive-audit.spec.ts` `Phase 3 & 4B`.
 - **Fix Summary:** Read `untracked(() => auth.accessToken())` inside `authInterceptor`, skipped refresh/redirect for in-flight requests whose session was already cleared by logout, cleared session in `tap(() => this.clearSession())` before `logout()` completes, wrapped signal `effect()` loaders in `untracked(...)`, and added `takeUntilDestroyed(this.destroyRef)` cancellation in `BookingStatusPageComponent`.
 - **Re-Test Verification:** Passed on `2027-01-01` (`npm run lint`: 0 errors; `npm test`: `10/10` + `47/47`; `npm run build`: `510.76 kB`; `npx playwright test --workers=2`: `16 passed`; `playwright.live.config.ts`: `11 passed, 3 skipped`; `playwright.360.config.ts`: `7 passed, 3 skipped`).
+
+### [ISS-090] Replace native `<input type="date">`, `type="month"`, `<select>`, `type="file"`, spinner, and checkbox chrome with unified Warm Quiet Luxury controls
+- **Severity:** P1
+- **Module:** frontend-shared, frontend-guest, frontend-owner, frontend-ops, frontend-admin
+- **Status:** VERIFIED_FIXED
+- **Files:** `frontend/src/app/shared/ui/{luxury-select,luxury-month-picker,luxury-star-rating,luxury-file-dropzone}.component.ts`, `frontend/libs/shared-models/src/lib/formatters.ts`, `frontend/src/styles/luxury-theme.css`, `frontend/src/app/features/guest/{components/search-pill.component.ts,components/guest-availability-calendar.component.ts,stays.page.ts,villa-detail.page.ts,booking-status.page.ts}`, `frontend/src/app/features/owner/{owner-calendar,owner-payouts}.page.ts`, `frontend/src/app/features/ops/{ops-today,ops-checkin,ops-checkout}.page.ts`, `frontend/src/app/features/admin/{admin-bookings,admin-pricing,admin-properties,admin-finance}.page.ts`, unit & Playwright E2E specs
+- **Repro Command / Steps:** Search Pill Check-in/Check-out alignment on mobile `390x844` + clicking `.check()` on `peer sr-only` checkboxes + navigating `2029-05` in `LuxuryMonthPickerComponent` + strict-mode `Upload` button resolution in `LuxuryFileDropzoneComponent`.
+- **Observed Behavior:** Native `<input type="date">`/`<input type="month">` caused two separate OS popups and wrapped `"CHECK-OUT"` labels; `showCitySuggestions` overlapped Check-in/out on mobile; `peer sr-only` checkboxes caused sibling `<span>` pointer interception during `.check()`; `<select>`/`<input type="file">` used browser OS chrome; and `LuxuryMonthPickerComponent` lacked deterministic `-year` locator hooks.
+- **Root Cause:** Dual date `<input type="date">` inputs remained primary beside `GuestAvailabilityCalendarComponent`; `SearchPillComponent` kept suggestions open on exact/non-matching input; `sr-only` collapsed checkbox hit area; and `<select>`/`type="month"`/`type="file"` relied on native controls.
+- **Regression Test Added:** Added `formatStayDateLabel`, `SearchPillComponent` dropdown auto-hide, `GuestAvailabilityCalendarComponent` turnover/clear, custom Luxury UI component checks (`guest.spec.ts`), `owner.spec.ts`, `admin.spec.ts`, and updated Playwright E2E helpers across `e2e/` and `e2e-live/`.
+- **Fix Summary:** Unified Check-in/Check-out dates onto single `GuestAvailabilityCalendarComponent` triggers (`Mon`–`Sun`, continuous range pills, hover preview, single/range modes, `allowPast`, up to `108` months forward); built CSP-safe WCAG `LuxurySelectComponent`, `LuxuryMonthPickerComponent`, `LuxuryStarRatingComponent`, `LuxuryFileDropzoneComponent`, `peer absolute inset-0` custom checkboxes, and spinner-free numeric inputs across all 4 roles.
+- **Re-Test Verification:** Passed on `2027-01-01` (`npm audit --omit=dev --audit-level=high`: `0`; `npm run lint`: `0` errors; `ng test shared-models`: `10/10`; `ng test homestay`: `48/48`; `npm run build`: `507.46 kB` initial / `133.36 kB` gzip; `npx playwright test --workers=2`: `16 passed`; `playwright.live.config.ts`: `11 passed, 3 skipped`; `playwright.360.config.ts`: `7 passed, 3 skipped`).

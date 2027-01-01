@@ -14,6 +14,35 @@ export function pad2(n: number): string {
   return String(Math.trunc(n)).padStart(2, '0');
 }
 
+const SHORT_MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+export function formatStayDateLabel(
+  iso: string | null | undefined,
+  placeholder = 'Add date',
+): string {
+  if (!iso) {
+    return placeholder;
+  }
+  const parsed = parseLocalDate(iso);
+  if (!parsed) {
+    return placeholder;
+  }
+  return `${pad2(parsed.getDate())} ${SHORT_MONTH_NAMES[parsed.getMonth()]} ${parsed.getFullYear()}`;
+}
+
 export function formatLocalDate(date: Date): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }

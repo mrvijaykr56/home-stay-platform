@@ -8,6 +8,7 @@ import {
   PublicPropertyDto,
   addDaysLocal,
   diffDaysLocal,
+  formatStayDateLabel,
   parseProblemError,
   todayLocalIso,
 } from '@homestay/shared-models';
@@ -19,6 +20,7 @@ import { VillaCardComponent } from './components/villa-card.component';
 import { GuestCatalogStoreService } from './guest-catalog-store.service';
 import { SeoJsonLdService } from './seo-jsonld.service';
 import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
+import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxury-select.component';
 
 type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'ratingDesc' | 'capacity';
 
@@ -29,6 +31,7 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'ratingDesc' | 'cap
     VillaCardComponent,
     GuestNumberStepperComponent,
     GuestAvailabilityCalendarComponent,
+    LuxurySelectComponent,
     StaysMapComponent,
   ],
   template: `
@@ -148,43 +151,45 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'ratingDesc' | 'cap
         @if (moreFiltersOpen()) {
           <form (ngSubmit)="applyFilters()" class="mt-3 border-t border-[#E7E0D6] pt-3">
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-8">
-              <div>
-                <label for="filter-checkin" class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
-                  Check-in
-                </label>
-                <input
-                  id="filter-checkin"
-                  type="date"
-                  [(ngModel)]="checkIn"
-                  (ngModelChange)="scheduleFilterRefresh()"
-                  name="checkIn"
-                  data-testid="filter-checkin-input"
-                  class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                />
-              </div>
-              <div>
-                <div class="flex items-center justify-between">
-                  <label for="filter-checkout" class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
-                    Check-out
-                  </label>
-                  <button
-                    type="button"
-                    (click)="calendarOpen.set(true)"
-                    data-testid="stays-open-calendar-btn"
-                    class="text-[10px] font-semibold text-[#1F3A32] hover:underline"
-                  >
-                    Calendar
-                  </button>
-                </div>
-                <input
-                  id="filter-checkout"
-                  type="date"
-                  [(ngModel)]="checkOut"
-                  (ngModelChange)="scheduleFilterRefresh()"
-                  name="checkOut"
-                  data-testid="filter-checkout-input"
-                  class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                />
+              <div class="sm:col-span-2">
+                <span class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
+                  Stay Dates
+                </span>
+                <button
+                  type="button"
+                  (click)="calendarOpen.set(true)"
+                  data-testid="stays-open-calendar-btn"
+                  [attr.aria-label]="'Select stay dates: ' + formatDateLabel(checkIn) + ' to ' + formatDateLabel(checkOut)"
+                  class="mt-1 flex w-full scroll-mt-28 items-center justify-between gap-2 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2 text-left transition hover:border-[#1F3A32]"
+                >
+                  <div class="grid min-w-0 flex-1 grid-cols-2 gap-2">
+                    <div class="min-w-0">
+                      <span class="block whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        Check-in
+                      </span>
+                      <span
+                        data-testid="stays-checkin-display"
+                        class="tabular-nums block truncate text-xs font-medium text-[#1C1917]"
+                      >
+                        {{ formatDateLabel(checkIn) }}
+                      </span>
+                    </div>
+                    <div class="min-w-0 border-l border-[#E7E0D6] pl-2">
+                      <span class="block whitespace-nowrap text-[9px] font-semibold uppercase tracking-wider text-[#57534E]">
+                        Check-out
+                      </span>
+                      <span
+                        data-testid="stays-checkout-display"
+                        class="tabular-nums block truncate text-xs font-medium text-[#1C1917]"
+                      >
+                        {{ formatDateLabel(checkOut) }}
+                      </span>
+                    </div>
+                  </div>
+                  <svg class="h-4 w-4 shrink-0 text-[#1F3A32]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 0 1 2.25-2.25h13.5A2.25 2.25 0 0 1 21 7.5v11.25m-18 0A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75m-18 0v-7.5A2.25 2.25 0 0 1 5.25 9h13.5A2.25 2.25 0 0 1 21 11.25v7.5" />
+                  </svg>
+                </button>
               </div>
               <div class="grid grid-cols-3 gap-1.5 sm:col-span-2 lg:col-span-2">
                 <app-guest-number-stepper
@@ -225,19 +230,17 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'ratingDesc' | 'cap
                 <label for="filter-bedrooms" class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
                   Min Bedrooms
                 </label>
-                <select
-                  id="filter-bedrooms"
-                  [(ngModel)]="bedrooms"
-                  (ngModelChange)="scheduleFilterRefresh()"
-                  name="bedrooms"
-                  data-testid="filter-bedrooms-select"
-                  class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
-                >
-                  <option [ngValue]="null">Any</option>
-                  <option [ngValue]="2">2+ Rooms</option>
-                  <option [ngValue]="3">3+ Rooms</option>
-                  <option [ngValue]="4">4+ Rooms</option>
-                </select>
+                <div class="mt-1">
+                  <app-luxury-select
+                    [value]="bedrooms"
+                    (valueChange)="bedrooms = $event; scheduleFilterRefresh()"
+                    [options]="bedroomOptions"
+                    ariaLabel="Minimum bedrooms"
+                    inputId="filter-bedrooms"
+                    triggerTestId="filter-bedrooms-select"
+                    size="sm"
+                  />
+                </div>
               </div>
               <div>
                 <label for="filter-maxprice" class="block text-[10px] font-semibold uppercase tracking-[0.12em] text-[#57534E]">
@@ -252,54 +255,62 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'ratingDesc' | 'cap
                   name="maxPrice"
                   placeholder="Any"
                   data-testid="filter-maxprice-input"
-                  class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs"
+                  class="tabular-nums mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 text-xs"
                 />
               </div>
 
               <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[#1C1917] lg:col-span-2">
-                <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 hover:border-[#1F3A32]">
+                <label class="relative inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
                     [(ngModel)]="pool"
                     (ngModelChange)="scheduleFilterRefresh()"
                     name="pool"
                     data-testid="filter-pool-checkbox"
-                    class="h-3.5 w-3.5 accent-[#1F3A32]"
+                    class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   />
-                  Pool
+                  <span class="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 transition peer-hover:border-[#1F3A32] peer-focus-visible:ring-2 peer-focus-visible:ring-[#1F3A32] peer-checked:border-[#1F3A32] peer-checked:bg-[#1F3A32] peer-checked:text-[#FAF8F5]">
+                    Pool
+                  </span>
                 </label>
-                <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 hover:border-[#1F3A32]">
+                <label class="relative inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
                     [(ngModel)]="petFriendly"
                     (ngModelChange)="scheduleFilterRefresh()"
                     name="petFriendly"
                     data-testid="filter-pet-checkbox"
-                    class="h-3.5 w-3.5 accent-[#1F3A32]"
+                    class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   />
-                  Pets
+                  <span class="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 transition peer-hover:border-[#1F3A32] peer-focus-visible:ring-2 peer-focus-visible:ring-[#1F3A32] peer-checked:border-[#1F3A32] peer-checked:bg-[#1F3A32] peer-checked:text-[#FAF8F5]">
+                    Pets
+                  </span>
                 </label>
-                <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 hover:border-[#1F3A32]">
+                <label class="relative inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
                     [(ngModel)]="lawn"
                     (ngModelChange)="scheduleFilterRefresh()"
                     name="lawn"
                     data-testid="filter-lawn-checkbox"
-                    class="h-3.5 w-3.5 accent-[#1F3A32]"
+                    class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   />
-                  Lawn
+                  <span class="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 transition peer-hover:border-[#1F3A32] peer-focus-visible:ring-2 peer-focus-visible:ring-[#1F3A32] peer-checked:border-[#1F3A32] peer-checked:bg-[#1F3A32] peer-checked:text-[#FAF8F5]">
+                    Lawn
+                  </span>
                 </label>
-                <label class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 hover:border-[#1F3A32]">
+                <label class="relative inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
                     [(ngModel)]="wifi"
                     (ngModelChange)="scheduleFilterRefresh()"
                     name="wifi"
                     data-testid="filter-wifi-checkbox"
-                    class="h-3.5 w-3.5 accent-[#1F3A32]"
+                    class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                   />
-                  Wi-Fi
+                  <span class="pointer-events-none inline-flex items-center gap-1.5 rounded-full border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 transition peer-hover:border-[#1F3A32] peer-focus-visible:ring-2 peer-focus-visible:ring-[#1F3A32] peer-checked:border-[#1F3A32] peer-checked:bg-[#1F3A32] peer-checked:text-[#FAF8F5]">
+                    Wi-Fi
+                  </span>
                 </label>
                 <button
                   type="submit"
@@ -322,20 +333,20 @@ type SortOption = 'recommended' | 'priceAsc' | 'priceDesc' | 'ratingDesc' | 'cap
           }
         </p>
         <div class="flex items-center gap-2 text-xs">
-          <label for="stays-sort" class="font-medium text-[#57534E]">Sort by</label>
-          <select
-            id="stays-sort"
-            [ngModel]="sortBy()"
-            (ngModelChange)="onSortChanged($event)"
-            data-testid="stays-sort-select"
-            class="rounded-full border border-[#E7E0D6] bg-white px-3 py-1.5 text-xs font-medium text-[#1C1917]"
-          >
-            <option value="recommended">Recommended</option>
-            <option value="priceAsc">Price: Low to High</option>
-            <option value="priceDesc">Price: High to Low</option>
-            <option value="ratingDesc">Guest Rating: High to Low</option>
-            <option value="capacity">Group Capacity</option>
-          </select>
+          <span class="font-medium text-[#57534E]">Sort by</span>
+          <div class="w-48">
+            <app-luxury-select
+              [value]="sortBy()"
+              (valueChange)="onSortChanged($event)"
+              [options]="sortOptions"
+              ariaLabel="Sort stays"
+              inputId="stays-sort"
+              triggerTestId="stays-sort-select"
+              size="sm"
+              variant="white"
+              [pill]="true"
+            />
+          </div>
         </div>
       </div>
 
@@ -464,6 +475,19 @@ export class StaysPageComponent {
 
   readonly city = input.required<string>();
   readonly sortBy = signal<SortOption>('recommended');
+  readonly bedroomOptions: LuxurySelectOption<number | null>[] = [
+    { value: null, label: 'Any' },
+    { value: 2, label: '2+ Rooms' },
+    { value: 3, label: '3+ Rooms' },
+    { value: 4, label: '4+ Rooms' },
+  ];
+  readonly sortOptions: LuxurySelectOption<SortOption>[] = [
+    { value: 'recommended', label: 'Recommended' },
+    { value: 'priceAsc', label: 'Price: Low to High' },
+    { value: 'priceDesc', label: 'Price: High to Low' },
+    { value: 'ratingDesc', label: 'Guest Rating: High to Low' },
+    { value: 'capacity', label: 'Group Capacity' },
+  ];
   readonly showMap = signal(false);
   readonly moreFiltersOpen = signal(true);
   readonly calendarOpen = signal(false);
@@ -572,6 +596,10 @@ export class StaysPageComponent {
     this.checkIn = range.checkIn;
     this.checkOut = range.checkOut;
     this.applyFilters();
+  }
+
+  formatDateLabel(iso: string): string {
+    return formatStayDateLabel(iso, 'Add date');
   }
 
   onMapBoundsSearched(bounds: GeoBoundsSelection): void {

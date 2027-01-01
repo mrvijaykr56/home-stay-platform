@@ -1,6 +1,5 @@
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
@@ -12,10 +11,11 @@ import {
   sumInr,
 } from '@homestay/shared-models';
 import { OwnerApiService } from './owner-api.service';
+import { LuxuryMonthPickerComponent } from '../../shared/ui/luxury-month-picker.component';
 
 @Component({
   selector: 'app-owner-payouts',
-  imports: [FormsModule, MatCardModule, MatButtonModule, InrCurrencyPipe],
+  imports: [MatCardModule, MatButtonModule, InrCurrencyPipe, LuxuryMonthPickerComponent],
   template: `
     <div class="mx-auto max-w-6xl p-4 sm:p-6 lg:py-8">
 
@@ -28,16 +28,26 @@ import { OwnerApiService } from './owner-api.service';
 
         <div class="flex flex-wrap items-end gap-3">
           <div>
-            <label for="payout-month" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Filter Month</label>
-            <input
-              id="payout-month"
-              type="month"
-              [ngModel]="selectedMonth"
-              (ngModelChange)="onMonthChange($event)"
-              (change)="onMonthChange($any($event.target).value)"
-              name="payoutMonth"
-              class="luxury-input tabular-nums mt-1 bg-white px-3 py-2 text-sm"
-            />
+            <span class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Filter Month</span>
+            <div class="mt-1 flex items-center gap-2">
+              <app-luxury-month-picker
+                [value]="selectedMonth"
+                (valueChange)="onMonthChange($event)"
+                ariaLabel="Filter Payout Month"
+                inputId="payout-month"
+                testId="payout-month"
+              />
+              @if (selectedMonth) {
+                <button
+                  type="button"
+                  (click)="onMonthChange('')"
+                  data-testid="payout-month-clear"
+                  class="rounded-full border border-[#E7E0D6] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#57534E] hover:border-[#1F3A32]"
+                >
+                  All
+                </button>
+              }
+            </div>
           </div>
           <button mat-stroked-button type="button" (click)="downloadCsv()" data-testid="owner-payout-csv-btn" class="!rounded-full">
             Download CSV

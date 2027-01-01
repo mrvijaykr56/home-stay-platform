@@ -1,4 +1,31 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+async function selectDateRangeInCalendar(
+  page: Page,
+  triggerTestId: string,
+  checkInIso: string,
+  checkOutIso: string,
+): Promise<void> {
+  await page.getByTestId(triggerTestId).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeVisible();
+  const [yyyy, mm] = checkInIso.split('-');
+  const monthLabel = `${SHORT_MONTHS[Number(mm) - 1]} ${yyyy}`;
+  await page.getByTestId('calendar-month-select').click();
+  await page.getByTestId('calendar-month-select-listbox').getByRole('option', { name: monthLabel }).click();
+  await page.getByTestId(`cal-day-${checkInIso}`).click();
+  if (!(await page.getByTestId(`cal-day-${checkOutIso}`).isVisible().catch(() => false))) {
+    const [endY, endM] = checkOutIso.split('-');
+    await page.getByTestId('calendar-month-select').click();
+    await page
+      .getByTestId('calendar-month-select-listbox')
+      .getByRole('option', { name: `${SHORT_MONTHS[Number(endM) - 1]} ${endY}` })
+      .click();
+  }
+  await page.getByTestId(`cal-day-${checkOutIso}`).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeHidden();
+}
 
 test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Polling & RBAC', () => {
   test.use({ serviceWorkers: 'block' });
@@ -45,8 +72,9 @@ test.describe('Unified Guest Storefront SSR, Checkout Double-Click Guard, Pollin
     await page.goto('/');
     await expect(page.getByTestId('search-city-input')).toBeVisible();
     await page.getByTestId('search-city-input').fill('Lonavala');
-    await page.getByTestId('search-checkin-input').fill('2027-10-10');
-    await page.getByTestId('search-checkout-input').fill('2027-10-12');
+    await selectDateRangeInCalendar(page, 'search-open-calendar-btn', '2027-10-10', '2027-10-12');
+    await expect(page.getByTestId('search-checkin-display')).toContainText('10 Oct 2027');
+    await expect(page.getByTestId('search-checkout-display')).toContainText('12 Oct 2027');
     await page.getByTestId('search-submit-btn').click();
 
     await expect(page).toHaveURL(/\/stays\/lonavala/);

@@ -13,10 +13,19 @@ import {
 } from '@homestay/shared-models';
 import { OpsApiService } from './ops-api.service';
 import { OpsOfflineQueueService } from './ops-offline-queue.service';
+import { LuxuryFileDropzoneComponent } from '../../shared/ui/luxury-file-dropzone.component';
+import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxury-select.component';
 
 @Component({
   selector: 'app-ops-checkin',
-  imports: [FormsModule, MatCardModule, MatButtonModule, RouterLink],
+  imports: [
+    FormsModule,
+    MatCardModule,
+    MatButtonModule,
+    RouterLink,
+    LuxurySelectComponent,
+    LuxuryFileDropzoneComponent,
+  ],
   template: `
     <div class="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <div class="flex items-center justify-between">
@@ -112,24 +121,44 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label for="ops-kyc-type" class="luxury-label">ID Type</label>
-                <select id="ops-kyc-type" [(ngModel)]="idType" name="idType" class="luxury-input mt-1 w-full px-3 py-2 text-sm">
-                  <option value="AADHAAR">Aadhaar</option>
-                  <option value="PASSPORT">Passport</option>
-                  <option value="DRIVING_LICENSE">Driving License</option>
-                  <option value="VOTER_ID">Voter ID</option>
-                </select>
+                <div class="mt-1">
+                  <app-luxury-select
+                    [(value)]="idType"
+                    [options]="kycIdOptions"
+                    ariaLabel="ID Type"
+                    inputId="ops-kyc-type"
+                    triggerTestId="ops-kyc-type"
+                  />
+                </div>
               </div>
               <div class="flex items-end pb-2">
-                <label for="ops-kyc-frro" class="inline-flex cursor-pointer items-center gap-2 text-xs text-[#1C1917]">
-                  <input id="ops-kyc-frro" type="checkbox" [(ngModel)]="foreignNational" name="foreignNational" class="h-4 w-4 accent-[#1F3A32]" />
-                  Foreign National
+                <label for="ops-kyc-frro" class="relative inline-flex cursor-pointer items-center gap-2.5 text-xs text-[#1C1917]">
+                  <input
+                    id="ops-kyc-frro"
+                    type="checkbox"
+                    [(ngModel)]="foreignNational"
+                    name="foreignNational"
+                    class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                  />
+                  <span class="pointer-events-none flex h-4 w-4 shrink-0 items-center justify-center rounded border border-[#D6CDC0] bg-[#FAF8F5] transition peer-focus-visible:ring-2 peer-focus-visible:ring-[#1F3A32] peer-checked:border-[#1F3A32] peer-checked:bg-[#1F3A32] peer-checked:[&_svg]:opacity-100">
+                    <svg class="h-3 w-3 text-[#FAF8F5] opacity-0 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                  </span>
+                  <span class="pointer-events-none">Foreign National</span>
                 </label>
               </div>
             </div>
-            <div class="rounded-xl border border-dashed border-[#D6CDC0] bg-[#FAF8F5] p-3.5">
-              <label for="ops-kyc-file" class="luxury-label">ID Document Photo / PDF</label>
-              <input id="ops-kyc-file" type="file" accept="image/*,application/pdf" (change)="onFileSelected($event)" class="mt-1.5 block w-full text-xs text-[#57534E]" />
-            </div>
+            <app-luxury-file-dropzone
+              inputId="ops-kyc-file"
+              label="ID Document Photo / PDF"
+              accept="image/*,application/pdf"
+              hint="Drag & drop guest ID or choose a photo/PDF."
+              browseLabel="Choose ID File"
+              inputTestId="ops-kyc-file"
+              [selectedFile]="selectedFile()"
+              (fileSelected)="selectedFile.set($event)"
+            />
             <div class="flex flex-wrap gap-3 pt-1">
               <button mat-stroked-button type="submit" [disabled]="!selectedFile() || busy()" class="!rounded-full">Upload KYC ID</button>
               <button
@@ -167,6 +196,12 @@ export class OpsCheckinPageComponent {
 
   guestName = '';
   idType: GuestIdType = 'AADHAAR';
+  readonly kycIdOptions: LuxurySelectOption<GuestIdType>[] = [
+    { value: 'AADHAAR', label: 'Aadhaar' },
+    { value: 'PASSPORT', label: 'Passport' },
+    { value: 'DRIVING_LICENSE', label: 'Driving License' },
+    { value: 'VOTER_ID', label: 'Voter ID' },
+  ];
   foreignNational = false;
 
   constructor() {

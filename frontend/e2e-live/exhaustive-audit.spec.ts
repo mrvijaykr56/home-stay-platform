@@ -30,6 +30,89 @@ const WEBHOOK_SECRET = readEnvValue(
 const ADMIN_EMAIL = readEnvValue('BOOTSTRAP_ADMIN_EMAIL', 'admin@homestay.local');
 const ADMIN_PASSWORD = readEnvValue('BOOTSTRAP_ADMIN_PASSWORD', 'AdminLocalDev!ChangeMe123');
 
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+async function selectDateRangeInCalendar(
+  page: Page,
+  triggerTestId: string,
+  checkInIso: string,
+  checkOutIso: string,
+): Promise<void> {
+  await page.getByTestId(triggerTestId).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeVisible();
+  const [yyyy, mm] = checkInIso.split('-');
+  await page.getByTestId('calendar-month-select').click();
+  await page
+    .getByTestId('calendar-month-select-listbox')
+    .getByRole('option', { name: `${SHORT_MONTHS[Number(mm) - 1]} ${yyyy}` })
+    .click();
+  await page.getByTestId(`cal-day-${checkInIso}`).click();
+  if (!(await page.getByTestId(`cal-day-${checkOutIso}`).isVisible().catch(() => false))) {
+    const [endY, endM] = checkOutIso.split('-');
+    await page.getByTestId('calendar-month-select').click();
+    await page
+      .getByTestId('calendar-month-select-listbox')
+      .getByRole('option', { name: `${SHORT_MONTHS[Number(endM) - 1]} ${endY}` })
+      .click();
+  }
+  await page.getByTestId(`cal-day-${checkOutIso}`).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeHidden();
+}
+
+async function selectSingleDateInCalendar(page: Page, triggerTestId: string, isoDate: string): Promise<void> {
+  await page.getByTestId(triggerTestId).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeVisible();
+  const [yyyy, mm] = isoDate.split('-');
+  await page.getByTestId('calendar-month-select').click();
+  await page
+    .getByTestId('calendar-month-select-listbox')
+    .getByRole('option', { name: `${SHORT_MONTHS[Number(mm) - 1]} ${yyyy}` })
+    .click();
+  await page.getByTestId(`cal-day-${isoDate}`).click();
+  await expect(page.getByTestId('availability-calendar-modal')).toBeHidden();
+}
+
+async function selectLuxuryOption(
+  page: Page,
+  triggerTestId: string,
+  target: { index?: number; label?: string | RegExp; value?: string },
+): Promise<void> {
+  await page.getByTestId(triggerTestId).click();
+  const listbox = page.getByTestId(`${triggerTestId}-listbox`);
+  await expect(listbox).toBeVisible();
+  if (target.value !== undefined) {
+    await listbox.locator(`[data-select-value="${target.value}"]`).click();
+  } else if (target.label !== undefined) {
+    await listbox.getByRole('option', { name: target.label }).first().click();
+  } else {
+    await listbox.getByRole('option').nth(target.index ?? 0).click();
+  }
+}
+
+async function selectLuxuryMonth(page: Page, triggerTestId: string, yyyyMm: string): Promise<void> {
+  const targetYear = Number(yyyyMm.slice(0, 4));
+  await page.getByTestId(triggerTestId).click();
+  const yearLabel = page.getByTestId(`${triggerTestId}-year`);
+  await expect(yearLabel).toBeVisible();
+  const prevBtn = page.getByRole('button', { name: 'Previous year' });
+  const nextBtn = page.getByRole('button', { name: 'Next year' });
+  for (let i = 0; i < 15; i += 1) {
+    const displayedYear = Number(((await yearLabel.textContent()) ?? '').trim());
+    if (displayedYear === targetYear) {
+      break;
+    }
+    if (displayedYear > targetYear) {
+      await prevBtn.click();
+      await expect(yearLabel).toHaveText(String(displayedYear - 1));
+    } else {
+      await nextBtn.click();
+      await expect(yearLabel).toHaveText(String(displayedYear + 1));
+    }
+  }
+  await expect(yearLabel).toHaveText(String(targetYear));
+  await page.getByTestId(`${triggerTestId}-m-${yyyyMm}`).click();
+}
+
 const TINY_PNG_BUFFER = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
   'base64',
@@ -579,12 +662,13 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(page.getByTestId('search-city-input')).toBeVisible();
       await assertViewportAndImages(page, `${testInfo.project.name}-home`);
 
-      // Test SearchPill city dropdown suggestion + guest steppers + pets
+      // Test SearchPill city dropdown suggestion + unified date calendar + guest steppers + pets
       await page.getByTestId('search-city-input').focus();
       await page.getByRole('button', { name: /Almora Uttarakhand/i }).click();
       await expect(page.getByTestId('search-city-input')).toHaveValue('Almora');
-      await page.getByTestId('search-checkin-input').fill('2029-06-10');
-      await page.getByTestId('search-checkout-input').fill('2029-06-12');
+      await selectDateRangeInCalendar(page, 'search-open-calendar-btn', '2029-06-10', '2029-06-12');
+      await expect(page.getByTestId('search-checkin-display')).toContainText('10 Jun 2029');
+      await expect(page.getByTestId('search-checkout-display')).toContainText('12 Jun 2029');
       await page.getByTestId('search-adults-input').fill('2');
       await page.getByTestId('search-children-input').fill('1');
       await page.getByTestId('search-pets-input').fill('0');
@@ -655,8 +739,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await page.goto(`${WEB_BASE}/`);
       await page.waitForLoadState('networkidle');
       await page.getByTestId('search-city-input').fill('Mukteshwar');
-      await page.getByTestId('search-checkin-input').fill('2029-06-10');
-      await page.getByTestId('search-checkout-input').fill('2029-06-12');
+      await selectDateRangeInCalendar(page, 'search-open-calendar-btn', '2029-06-10', '2029-06-12');
       await page.getByTestId('search-adults-input').fill('2');
       await page.getByTestId('search-submit-btn').click();
       await expect(page).toHaveURL(/\/stays\/mukteshwar/);
@@ -678,13 +761,14 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(page.getByTestId('filter-adults-input')).toBeHidden();
       await page.getByTestId('stays-more-filters-btn').click();
       await expect(page.getByTestId('filter-adults-input')).toBeVisible();
-      await page.getByTestId('filter-checkin-input').fill('2029-06-10');
-      await page.getByTestId('filter-checkout-input').fill('2029-06-12');
+      await selectDateRangeInCalendar(page, 'stays-open-calendar-btn', '2029-06-10', '2029-06-12');
+      await expect(page.getByTestId('stays-checkin-display')).toContainText('10 Jun 2029');
+      await expect(page.getByTestId('stays-checkout-display')).toContainText('12 Jun 2029');
       await page.getByTestId('filter-adults-input').fill('2');
       await page.getByTestId('filter-children-input').fill('0');
       await page.getByTestId('filter-pets-input').fill('0');
-      await page.getByTestId('filter-bedrooms-select').selectOption({ index: 1 });
-      await page.getByTestId('filter-bedrooms-select').selectOption({ index: 0 });
+      await selectLuxuryOption(page, 'filter-bedrooms-select', { index: 1 });
+      await selectLuxuryOption(page, 'filter-bedrooms-select', { index: 0 });
       await page.getByTestId('filter-maxprice-input').fill('95000');
       await page.getByTestId('filter-pool-checkbox').check();
       await page.getByTestId('filter-pool-checkbox').uncheck();
@@ -693,7 +777,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await page.getByTestId('filter-lawn-checkbox').check();
       await page.getByTestId('filter-lawn-checkbox').uncheck();
       await page.getByTestId('filter-wifi-checkbox').check();
-      await page.getByTestId('stays-sort-select').selectOption('priceAsc');
+      await selectLuxuryOption(page, 'stays-sort-select', { value: 'priceAsc' });
       await page.getByTestId('filter-apply-btn').click();
       await page.waitForLoadState('networkidle');
       await expect(page.locator('a[href*="/villa/nanda-skyglass-mukteshwar"]').first()).toBeVisible();
@@ -753,20 +837,24 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(page.getByTestId('pdp-house-rules-panel')).toBeVisible();
       await page.getByTestId('pdp-house-rules-toggle').click();
 
-      await page.getByTestId('pdp-checkin-input').fill('2029-06-10');
-      await page.getByTestId('pdp-checkout-input').fill('2029-06-12');
+      await selectDateRangeInCalendar(page, 'pdp-open-calendar-btn', '2029-06-10', '2029-06-12');
+      await expect(page.getByTestId('pdp-checkin-display')).toContainText('10 Jun 2029');
+      await expect(page.getByTestId('pdp-checkout-display')).toContainText('12 Jun 2029');
       await page.getByTestId('pdp-adults-input').fill('2');
       await page.getByTestId('pdp-children-input').fill('0');
       await page.getByTestId('pdp-pets-input').fill('0');
 
-      const mealSelect = page.getByTestId('meal-plan-toggle');
-      const mealOptionCount = await mealSelect.locator('option').count();
-      if (mealOptionCount > 1) {
-        await mealSelect.selectOption({ index: 1 });
+      await page.getByTestId('meal-plan-toggle').click();
+      const mealListbox = page.getByTestId('meal-plan-toggle-listbox');
+      const mealOpts = mealListbox.getByRole('option');
+      if ((await mealOpts.count()) > 1) {
+        await mealOpts.nth(1).click();
         await expect(page.getByTestId('pdp-veg-adults')).toBeVisible();
         await page.getByTestId('pdp-veg-adults').fill('1');
         await page.getByTestId('pdp-nonveg-adults').fill('1');
         await page.getByTestId('pdp-jain-adults').fill('0');
+      } else {
+        await page.keyboard.press('Escape');
       }
 
       // Invalid coupon negative test -> valid coupon HILLS10
@@ -781,9 +869,9 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(page.getByTestId('quote-breakdown')).toContainText('HILLS10');
 
       // IGST billing state -> meal package card click -> room selection -> Checkout
-      await page.getByTestId('pdp-guest-state-select').selectOption('Karnataka');
+      await selectLuxuryOption(page, 'pdp-guest-state-select', { value: 'Karnataka' });
       await expect(page.getByTestId('quote-breakdown')).toContainText('IGST');
-      await page.getByTestId('pdp-guest-state-select').selectOption({ index: 0 });
+      await selectLuxuryOption(page, 'pdp-guest-state-select', { index: 0 });
       const mealCardBtn = page.getByRole('button', { name: /Veg ₹/i }).first();
       if (await mealCardBtn.isVisible()) {
         await mealCardBtn.click();
@@ -878,7 +966,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
 
       monitor.allowNextHttpError((url, status) => url.includes('/kyc') && status === 400);
       await page.getByTestId('kyc-guest-name-input').fill('Devika Pant');
-      await page.getByTestId('kyc-id-type-select').selectOption('PASSPORT');
+      await selectLuxuryOption(page, 'kyc-id-type-select', { value: 'PASSPORT' });
       await page.locator('input[name="foreignNational"]').check();
       await page.getByTestId('kyc-file-input').setInputFiles({
         name: 'bad.txt',
@@ -1057,14 +1145,14 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await ownerPage.getByRole('link', { name: 'Manage Calendar' }).first().click();
       await expect(ownerPage).toHaveURL(/\/owner\/calendar/);
       await expect(ownerPage.getByTestId('owner-cal-weekdays')).toBeVisible();
-      await ownerPage.locator('#cal-prop-select').selectOption({ index: 0 });
-      await ownerPage.locator('#cal-month-input').fill('2029-05');
+      await selectLuxuryOption(ownerPage, 'cal-prop-select', { index: 0 });
+      await selectLuxuryMonth(ownerPage, 'cal-month-input', '2029-05');
       await expect(ownerPage.getByTestId('cal-day-2029-05-10')).toBeVisible();
       await ownerPage.getByTestId('cal-day-2029-05-10').click();
       await ownerPage.getByTestId('cal-day-2029-05-12').click();
-      await expect(ownerPage.getByTestId('owner-block-start')).toHaveValue('2029-05-10');
-      await expect(ownerPage.getByTestId('owner-block-end')).toHaveValue('2029-05-13');
-      await ownerPage.getByTestId('owner-block-unit').selectOption({ index: 0 });
+      await expect(ownerPage.getByTestId('owner-block-start-display')).toContainText('10 May 2029');
+      await expect(ownerPage.getByTestId('owner-block-end-display')).toContainText('13 May 2029');
+      await selectLuxuryOption(ownerPage, 'owner-block-unit', { index: 0 });
       await ownerPage.getByTestId('owner-block-reason').fill('Owner 2-Click Audit Block');
       const blockCreatePromise = ownerPage.waitForResponse(
         (r) => r.url().endsWith('/api/v1/owner/blocks') && r.request().method() === 'POST',
@@ -1080,7 +1168,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await ownerPage.getByRole('link', { name: 'Payout Statements' }).click();
       await expect(ownerPage).toHaveURL(/\/owner\/payouts/);
       await expect(ownerPage.getByTestId('owner-net-total')).toBeVisible();
-      await ownerPage.locator('#payout-month').fill(todayIso.slice(0, 7));
+      await selectLuxuryMonth(ownerPage, 'payout-month', todayIso.slice(0, 7));
       await expect(ownerPage.getByTestId('owner-net-total')).toBeVisible();
       await ownerPage.waitForLoadState('networkidle');
       const [csvDl] = await Promise.all([
@@ -1118,7 +1206,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await checkinLink.click();
       await expect(opsPage).toHaveURL(new RegExp(`/ops/checkin/${opsHold.bookingCode}`));
       await opsPage.locator('#ops-kyc-name').fill('Caretaker Collected Guest');
-      await opsPage.locator('#ops-kyc-type').selectOption('PASSPORT');
+      await selectLuxuryOption(opsPage, 'ops-kyc-type', { value: 'PASSPORT' });
       await opsPage.locator('#ops-kyc-frro').check();
       await opsPage.locator('#ops-kyc-file').setInputFiles({
         name: 'ops-id.png',
@@ -1162,9 +1250,8 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(opsPage.getByTestId('ops-sync-queue-btn')).toBeHidden();
       await opsPage.waitForLoadState('networkidle');
 
-      // Switch date input to checkOut (outIso) -> verify Departure ops-checkout-link -> complete Checkout inspection
-      await opsPage.locator('#ops-date-input').fill(outIso);
-      await opsPage.locator('#ops-date-input').dispatchEvent('change');
+      // Switch date via unified single-date calendar to checkOut (outIso) -> verify Departure ops-checkout-link -> complete Checkout inspection
+      await selectSingleDateInCalendar(opsPage, 'ops-date-btn', outIso);
       const checkoutLink = opsPage.locator(`a[data-testid="ops-checkout-link"][href*="${opsHold.bookingCode}"]`);
       await expect(checkoutLink).toBeVisible();
       await checkoutLink.click();
@@ -1342,7 +1429,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await unitsTab.locator('input[name="mediaHero"]').check();
       await Promise.all([
         adminPage.waitForResponse((r) => r.url().includes('/media') && r.request().method() === 'POST'),
-        unitsTab.getByRole('button', { name: 'Upload' }).click(),
+        unitsTab.getByRole('button', { name: 'Upload', exact: true }).click(),
       ]);
       await unitsTab.locator('input[name="mediaHero"]').uncheck();
       await unitsTab.getByTestId('media-file-input').setInputFiles({
@@ -1352,7 +1439,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       });
       await Promise.all([
         adminPage.waitForResponse((r) => r.url().includes('/media') && r.request().method() === 'POST'),
-        unitsTab.getByRole('button', { name: 'Upload' }).click(),
+        unitsTab.getByRole('button', { name: 'Upload', exact: true }).click(),
       ]);
       await unitsTab.getByRole('button', { name: 'Make Hero' }).first().click();
       await unitsTab.getByRole('button', { name: 'Delete' }).first().click();
@@ -1376,10 +1463,9 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       // Pricing Overrides (create, 409 overlap check, delete) & Tax Rules (create, edit, New Slab reset, delete)
       await adminPage.getByRole('link', { name: 'Pricing & Tax Rules' }).click();
       await expect(adminPage).toHaveURL(/\/admin\/pricing/);
-      await adminPage.getByTestId('pricing-property-select').selectOption({ index: 0 });
+      await selectLuxuryOption(adminPage, 'pricing-property-select', { index: 0 });
       await expect(adminPage.getByTestId('override-unit-select')).toBeVisible();
-      await adminPage.locator('#ov-start').fill('2034-06-01');
-      await adminPage.locator('#ov-end').fill('2034-06-10');
+      await selectDateRangeInCalendar(adminPage, 'override-dates-btn', '2034-06-01', '2034-06-10');
       await adminPage.locator('#ov-price').fill('19500');
       await adminPage.locator('#ov-min').fill('2');
       await adminPage.locator('#ov-label').fill('E2E Audit Override');
@@ -1388,8 +1474,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(ovRow).toBeVisible();
 
       monitor.allowNextHttpError((url, status) => url.includes('/pricing-overrides') && status === 409);
-      await adminPage.locator('#ov-start').fill('2034-06-05');
-      await adminPage.locator('#ov-end').fill('2034-06-12');
+      await selectDateRangeInCalendar(adminPage, 'override-dates-btn', '2034-06-05', '2034-06-12');
       await adminPage.locator('#ov-label').fill('E2E Audit Overlap');
       await adminPage.getByTestId('override-submit-btn').click();
       await expect(adminPage.locator('[role="alert"]').first()).toBeVisible();
@@ -1399,8 +1484,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await adminPage.locator('input[name="minTariff"]').fill('0');
       await adminPage.locator('input[name="maxTariff"]').fill('7500');
       await adminPage.locator('input[name="gstPct"]').fill('12');
-      await adminPage.locator('input[name="taxEffFrom"]').fill('2020-01-01');
-      await adminPage.locator('input[name="taxEffTo"]').fill('2020-12-31');
+      await selectDateRangeInCalendar(adminPage, 'tax-dates-btn', '2020-01-01', '2020-12-31');
       await adminPage.locator('input[name="taxDesc"]').fill('E2E Audit Slab');
       await adminPage.getByRole('button', { name: 'Save Tax Slab' }).click();
       const taxRow = adminPage.locator('div.rounded-xl', { hasText: 'E2E Audit Slab' }).first();
@@ -1424,15 +1508,16 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await adminPage.getByRole('link', { name: 'Bookings & WhatsApp' }).click();
       await expect(adminPage).toHaveURL(/\/admin\/bookings/);
       await adminPage.waitForLoadState('networkidle');
-      await expect(adminPage.getByTestId('manual-wa-submit')).toBeEnabled();
-      await adminPage.getByTestId('bookings-filter-property').selectOption({ index: 1 });
-      await adminPage.getByTestId('bookings-filter-property').selectOption({ index: 0 });
-      await adminPage.locator('#wa-prop').selectOption({ index: 0 });
-      await adminPage.getByTestId('manual-wa-unit').selectOption({ index: 0 });
+      await expect(adminPage.getByTestId('manual-wa-unit')).toBeVisible();
+      await expect(adminPage.getByTestId('manual-wa-submit')).toBeDisabled();
+      await selectLuxuryOption(adminPage, 'bookings-filter-property', { index: 1 });
+      await selectLuxuryOption(adminPage, 'bookings-filter-property', { index: 0 });
+      await selectLuxuryOption(adminPage, 'manual-wa-prop', { index: 0 });
+      await selectLuxuryOption(adminPage, 'manual-wa-unit', { index: 0 });
       await adminPage.getByTestId('manual-wa-phone').fill(waGuestPhone);
       await adminPage.locator('#wa-name').fill('Admin Modal Audit Guest');
-      await adminPage.getByTestId('manual-wa-checkin').fill('2029-10-10');
-      await adminPage.getByTestId('manual-wa-checkout').fill('2029-10-12');
+      await selectDateRangeInCalendar(adminPage, 'manual-wa-dates-btn', '2029-10-10', '2029-10-12');
+      await expect(adminPage.getByTestId('manual-wa-submit')).toBeEnabled();
       await adminPage.locator('#wa-adults').fill('2');
       await adminPage.getByTestId('manual-wa-ttl').fill('180');
       await adminPage.getByTestId('manual-wa-submit').click();
@@ -1463,7 +1548,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(ctCard).toBeVisible();
       await ctCard.getByRole('button', { name: 'Remove' }).click();
 
-      await adminPage.getByTestId('bookings-filter-status').selectOption('CONFIRMED');
+      await selectLuxuryOption(adminPage, 'bookings-filter-status', { value: 'CONFIRMED' });
       await adminPage.getByRole('button', { name: 'Refresh' }).click();
       await adminPage.waitForLoadState('networkidle');
 
@@ -1499,7 +1584,7 @@ test.describe.serial('Exhaustive Live Full-Stack Audit (All 78 APIs, 303 Control
       await expect(adminPage).toHaveURL(/\/admin\/finance/);
       await adminPage.waitForLoadState('networkidle');
       const currentMonth = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 7);
-      await adminPage.locator('#fin-month').fill(currentMonth);
+      await selectLuxuryMonth(adminPage, 'fin-month', currentMonth);
       await adminPage.waitForLoadState('networkidle');
 
       await expect(adminPage.getByTestId('admin-settle-btn').first()).toBeVisible();

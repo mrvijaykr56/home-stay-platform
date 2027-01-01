@@ -270,14 +270,17 @@ describe('Owner Portal Feature', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const monthInput = (fixture.nativeElement as HTMLElement).querySelector('#cal-month-input') as HTMLInputElement;
-    monthInput.value = '2029-04';
-    monthInput.dispatchEvent(new Event('change'));
+    const calEl = fixture.nativeElement as HTMLElement;
+    const calMonthBtn = calEl.querySelector('#cal-month-input') as HTMLButtonElement;
+    expect(calMonthBtn).toBeTruthy();
+    expect(calEl.querySelector('select')).toBeNull();
+    expect(calEl.querySelector('input[type="month"]')).toBeNull();
+    expect(calEl.querySelector('input[type="date"]')).toBeNull();
+
+    fixture.componentInstance.onMonthChange('2029-04');
     const reqApr = httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/calendar?propertyId=p-1&month=2029-04`);
 
-    monthInput.value = '2029-05';
-    monthInput.dispatchEvent(new Event('input'));
-    monthInput.dispatchEvent(new Event('change'));
+    fixture.componentInstance.onMonthChange('2029-05');
     expect(reqApr.cancelled).toBe(true);
 
     const reqMay = httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/calendar?propertyId=p-1&month=2029-05`);
@@ -315,14 +318,15 @@ describe('Owner Portal Feature', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const monthInput = (fixture.nativeElement as HTMLElement).querySelector('#payout-month') as HTMLInputElement;
-    monthInput.value = '2028-01';
-    monthInput.dispatchEvent(new Event('change'));
+    const payEl = fixture.nativeElement as HTMLElement;
+    const monthBtn = payEl.querySelector('#payout-month') as HTMLButtonElement;
+    expect(monthBtn).toBeTruthy();
+    expect(payEl.querySelector('input[type="month"]')).toBeNull();
+
+    fixture.componentInstance.onMonthChange('2028-01');
     const janReq = httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/payouts?month=2028-01`);
 
-    monthInput.value = '2028-02';
-    monthInput.dispatchEvent(new Event('input'));
-    monthInput.dispatchEvent(new Event('change'));
+    fixture.componentInstance.onMonthChange('2028-02');
     expect(janReq.cancelled).toBe(true);
 
     const febReq = httpMock.expectOne(`${API_BASE_URL}/api/v1/owner/payouts?month=2028-02`);

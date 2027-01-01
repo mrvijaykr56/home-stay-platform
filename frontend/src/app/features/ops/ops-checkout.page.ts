@@ -13,10 +13,20 @@ import {
 } from '@homestay/shared-models';
 import { OpsApiService } from './ops-api.service';
 import { OpsOfflineQueueService } from './ops-offline-queue.service';
+import { GuestNumberStepperComponent } from '../guest/components/guest-number-stepper.component';
+import { LuxuryFileDropzoneComponent } from '../../shared/ui/luxury-file-dropzone.component';
 
 @Component({
   selector: 'app-ops-checkout',
-  imports: [FormsModule, MatCardModule, MatButtonModule, MatCheckboxModule, RouterLink],
+  imports: [
+    FormsModule,
+    MatCardModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    RouterLink,
+    GuestNumberStepperComponent,
+    LuxuryFileDropzoneComponent,
+  ],
   template: `
     <div class="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <a routerLink="/ops/today" class="inline-block text-xs font-semibold text-[#1F3A32] hover:underline">← Back to Today</a>
@@ -78,19 +88,35 @@ import { OpsOfflineQueueService } from './ops-offline-queue.service';
             <mat-checkbox [(ngModel)]="form.poolChecked" name="poolChecked">Pool, deck &amp; outdoor electronics checked</mat-checkbox>
             <mat-checkbox [(ngModel)]="form.keysReturned" name="keysReturned">All Villa keys &amp; gate fobs returned</mat-checkbox>
           </div>
-          <div>
-            <label for="ops-linen-count" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Fresh Linen Sets Count</label>
-            <input id="ops-linen-count" type="number" min="0" [(ngModel)]="form.linenCount" name="linenCount" class="luxury-input tabular-nums mt-1 w-32 px-3 py-1.5 text-sm" />
+          <div class="w-44">
+            <app-guest-number-stepper
+              [(value)]="form.linenCount"
+              [min]="0"
+              [max]="50"
+              label="Fresh Linen Sets Count"
+              ariaLabel="Fresh Linen Sets Count"
+              inputId="ops-linen-count"
+              name="linenCount"
+              inputTestId="ops-linen-count"
+            />
           </div>
           <mat-checkbox [(ngModel)]="form.damageReported" name="damageReported">Report property damage / security deposit hold</mat-checkbox>
           <div>
             <label for="ops-damage-notes" class="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[#57534E]">Turnover / Damage Notes</label>
             <textarea id="ops-damage-notes" rows="2" [(ngModel)]="form.damageNotes" name="damageNotes" class="luxury-input mt-1 w-full px-3 py-1.5 text-sm"></textarea>
           </div>
-          <div class="rounded-xl border border-dashed border-[#D6CDC0] bg-[#FAF8F5] p-3.5">
-            <label for="ops-insp-photo" class="luxury-label">Inspection Photo (Offline Queue Supported)</label>
-            <input id="ops-insp-photo" type="file" accept="image/*" (change)="onPhotoSelected($event)" class="mt-1.5 block w-full text-xs text-[#57534E]" />
-            <button mat-stroked-button type="button" (click)="uploadPhoto()" [disabled]="!photoFile()" class="mt-2.5 !rounded-full">
+          <div class="space-y-2.5">
+            <app-luxury-file-dropzone
+              inputId="ops-insp-photo"
+              label="Inspection Photo (Offline Queue Supported)"
+              accept="image/*"
+              hint="Drag & drop inspection photo or select from device."
+              browseLabel="Choose Photo"
+              inputTestId="ops-insp-photo"
+              [selectedFile]="photoFile()"
+              (fileSelected)="photoFile.set($event)"
+            />
+            <button mat-stroked-button type="button" (click)="uploadPhoto()" [disabled]="!photoFile()" class="!rounded-full">
               Upload Inspection Photo
             </button>
           </div>

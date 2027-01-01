@@ -22,6 +22,9 @@ import {
 import { catchError, of } from 'rxjs';
 import { GuestCatalogStoreService } from './guest-catalog-store.service';
 import { WebVitalsTelemetryService } from './web-vitals-telemetry.service';
+import { LuxuryFileDropzoneComponent } from '../../shared/ui/luxury-file-dropzone.component';
+import { LuxurySelectComponent, LuxurySelectOption } from '../../shared/ui/luxury-select.component';
+import { LuxuryStarRatingComponent } from '../../shared/ui/luxury-star-rating.component';
 
 interface MapLocationInfo {
   name: string;
@@ -32,7 +35,14 @@ interface MapLocationInfo {
 
 @Component({
   selector: 'app-booking-status-page',
-  imports: [FormsModule, RouterLink, InrCurrencyPipe],
+  imports: [
+    FormsModule,
+    RouterLink,
+    InrCurrencyPipe,
+    LuxurySelectComponent,
+    LuxuryStarRatingComponent,
+    LuxuryFileDropzoneComponent,
+  ],
   template: `
     <div class="mx-auto max-w-3xl space-y-6 px-4 py-10 sm:px-6 lg:py-12">
       <div class="overflow-hidden rounded-2xl border border-[#E7E0D6] bg-white shadow-luxury">
@@ -230,45 +240,44 @@ interface MapLocationInfo {
                 <label for="kyc-id-type" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
                   ID Type
                 </label>
-                <select
-                  id="kyc-id-type"
-                  [(ngModel)]="idType"
-                  name="idType"
-                  data-testid="kyc-id-type-select"
-                  class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-3 py-2.5 text-sm"
-                >
-                  <option value="AADHAAR">Aadhaar</option>
-                  <option value="PASSPORT">Passport</option>
-                  <option value="DRIVING_LICENSE">Driving License</option>
-                  <option value="VOTER_ID">Voter ID</option>
-                </select>
+                <div class="mt-1">
+                  <app-luxury-select
+                    [(value)]="idType"
+                    [options]="kycIdOptions"
+                    ariaLabel="ID Type"
+                    inputId="kyc-id-type"
+                    triggerTestId="kyc-id-type-select"
+                  />
+                </div>
               </div>
               <div class="flex items-end pb-2">
-                <label class="inline-flex cursor-pointer items-center gap-2 text-xs text-[#1C1917]">
-                  <input type="checkbox" [(ngModel)]="foreignNational" name="foreignNational" class="h-4 w-4 accent-[#1F3A32]" />
-                  Foreign National (FRRO Form C)
+                <label class="relative inline-flex cursor-pointer items-center gap-2.5 text-xs text-[#1C1917]">
+                  <input
+                    type="checkbox"
+                    [(ngModel)]="foreignNational"
+                    name="foreignNational"
+                    class="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                  />
+                  <span class="pointer-events-none flex h-4 w-4 shrink-0 items-center justify-center rounded border border-[#D6CDC0] bg-[#FAF8F5] transition peer-focus-visible:ring-2 peer-focus-visible:ring-[#1F3A32] peer-checked:border-[#1F3A32] peer-checked:bg-[#1F3A32] peer-checked:[&_svg]:opacity-100">
+                    <svg class="h-3 w-3 text-[#FAF8F5] opacity-0 transition-opacity" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                    </svg>
+                  </span>
+                  <span class="pointer-events-none">Foreign National (FRRO Form C)</span>
                 </label>
               </div>
             </div>
 
-            <div class="rounded-2xl border-2 border-dashed border-[#E7E0D6] bg-[#FAF8F5] p-4">
-              <label for="kyc-file" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
-                Upload Government ID (JPEG, PNG, WebP, or PDF)
-              </label>
-              <input
-                id="kyc-file"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                (change)="onFileSelected($event)"
-                data-testid="kyc-file-input"
-                class="mt-2 block w-full text-xs text-[#57534E]"
-              />
-              @if (selectedFile(); as f) {
-                <p class="mt-2 text-[11px] font-medium text-[#1F3A32]">
-                  Selected: {{ f.name }} ({{ (f.size / 1024).toFixed(1) }} KB)
-                </p>
-              }
-            </div>
+            <app-luxury-file-dropzone
+              inputId="kyc-file"
+              label="Upload Government ID (JPEG, PNG, WebP, or PDF)"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              hint="Drag & drop your photo ID or browse directly from your device."
+              browseLabel="Choose ID File"
+              inputTestId="kyc-file-input"
+              [selectedFile]="selectedFile()"
+              (fileSelected)="selectedFile.set($event)"
+            />
 
             @if (uploadingKyc()) {
               <div class="space-y-1" data-testid="kyc-upload-progress">
@@ -340,57 +349,12 @@ interface MapLocationInfo {
                   {{ reviewError() }}
                 </div>
               }
-              <div class="grid gap-3 sm:grid-cols-5">
-                <div>
-                  <label for="rev-overall" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Overall</label>
-                  <select id="rev-overall" [(ngModel)]="reviewOverall" name="reviewOverall" data-testid="review-overall-select" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
-                    <option [ngValue]="5">5 ★</option>
-                    <option [ngValue]="4">4 ★</option>
-                    <option [ngValue]="3">3 ★</option>
-                    <option [ngValue]="2">2 ★</option>
-                    <option [ngValue]="1">1 ★</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="rev-caretaker" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Caretaker</label>
-                  <select id="rev-caretaker" [(ngModel)]="reviewCaretaker" name="reviewCaretaker" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
-                    <option [ngValue]="5">5 ★</option>
-                    <option [ngValue]="4">4 ★</option>
-                    <option [ngValue]="3">3 ★</option>
-                    <option [ngValue]="2">2 ★</option>
-                    <option [ngValue]="1">1 ★</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="rev-cleanliness" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Cleanliness</label>
-                  <select id="rev-cleanliness" [(ngModel)]="reviewCleanliness" name="reviewCleanliness" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
-                    <option [ngValue]="5">5 ★</option>
-                    <option [ngValue]="4">4 ★</option>
-                    <option [ngValue]="3">3 ★</option>
-                    <option [ngValue]="2">2 ★</option>
-                    <option [ngValue]="1">1 ★</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="rev-wifi" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Wi-Fi</label>
-                  <select id="rev-wifi" [(ngModel)]="reviewConnectivity" name="reviewConnectivity" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
-                    <option [ngValue]="5">5 ★</option>
-                    <option [ngValue]="4">4 ★</option>
-                    <option [ngValue]="3">3 ★</option>
-                    <option [ngValue]="2">2 ★</option>
-                    <option [ngValue]="1">1 ★</option>
-                  </select>
-                </div>
-                <div>
-                  <label for="rev-warmth" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">Warmth</label>
-                  <select id="rev-warmth" [(ngModel)]="reviewWarmth" name="reviewWarmth" class="mt-1 w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-2 text-xs">
-                    <option [ngValue]="5">5 ★</option>
-                    <option [ngValue]="4">4 ★</option>
-                    <option [ngValue]="3">3 ★</option>
-                    <option [ngValue]="2">2 ★</option>
-                    <option [ngValue]="1">1 ★</option>
-                  </select>
-                </div>
+              <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <app-luxury-star-rating [(value)]="reviewOverall" label="Overall Stay" testIdPrefix="review-overall" />
+                <app-luxury-star-rating [(value)]="reviewCaretaker" label="Caretaker" testIdPrefix="review-caretaker" />
+                <app-luxury-star-rating [(value)]="reviewCleanliness" label="Cleanliness" testIdPrefix="review-cleanliness" />
+                <app-luxury-star-rating [(value)]="reviewConnectivity" label="Wi-Fi & Power" testIdPrefix="review-wifi" />
+                <app-luxury-star-rating [(value)]="reviewWarmth" label="Warmth & Comfort" testIdPrefix="review-warmth" />
               </div>
               <div>
                 <label for="rev-comment" class="block text-[10px] font-semibold uppercase tracking-wider text-[#57534E]">
@@ -452,6 +416,12 @@ export class BookingStatusPageComponent implements OnDestroy {
 
   guestName = '';
   idType: GuestIdType = 'AADHAAR';
+  readonly kycIdOptions: LuxurySelectOption<GuestIdType>[] = [
+    { value: 'AADHAAR', label: 'Aadhaar' },
+    { value: 'PASSPORT', label: 'Passport' },
+    { value: 'DRIVING_LICENSE', label: 'Driving License' },
+    { value: 'VOTER_ID', label: 'Voter ID' },
+  ];
   foreignNational = false;
 
   reviewOverall = 5;

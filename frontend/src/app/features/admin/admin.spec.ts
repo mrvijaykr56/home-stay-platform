@@ -319,9 +319,21 @@ describe('Super Admin Console Feature', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    const monthInput = (fixture.nativeElement as HTMLElement).querySelector('#fin-month') as HTMLInputElement;
-    monthInput.value = '2029-05';
-    monthInput.dispatchEvent(new Event('change'));
+    const finEl = fixture.nativeElement as HTMLElement;
+    const monthBtn = finEl.querySelector('#fin-month') as HTMLButtonElement;
+    expect(monthBtn).toBeTruthy();
+    expect(finEl.querySelector('input[type="month"]')).toBeNull();
+
+    monthBtn.click();
+    fixture.detectChanges();
+    const nextYrBtn = finEl.querySelector('button[aria-label="Next year"]') as HTMLButtonElement;
+    const curYear = new Date().getFullYear();
+    for (let y = curYear; y < 2029; y++) {
+      nextYrBtn.click();
+    }
+    fixture.detectChanges();
+    (finEl.querySelector('[data-testid="fin-month-m-2029-05"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
 
     httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/finance/ledger?month=2029-05`).flush([]);
     httpMock.expectOne(`${API_BASE_URL}/api/v1/admin/finance/gstr8?month=2029-05`).flush({
